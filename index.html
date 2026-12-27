@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="مدیریت سبد بورسی، ثبت خرید و فروش، محاسبه سود و زیان">
+  <title>مدیریت سبد بورسی</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Vazirmatn font -->
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css">
+  <!-- Jalali DatePicker -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@0.9.10/dist/jalalidatepicker.min.css">
+  <style>
+    /* Dark theme tweaks for jalali datepicker */
+    jdp-container, .jdp-container {
+      font-family: Vazirmatn, Tahoma, sans-serif !important;
+      direction: rtl;
+    }
+  </style>
+</head>
+<body>
+  <!-- Offline Banner -->
+  <div id="offline-banner" class="offline-banner">
+    حالت آفلاین — ثبت تراکنش و گزارش‌ها در دسترس است. قیمت لحظه‌ای غیرفعال است.
+  </div>
+
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">📈</div>
+        <span>سبد بورسی</span>
+      </div>
+      <div id="network-status" class="status-badge online">
+        <span class="status-dot"></span> آنلاین
+      </div>
+    </div>
+  </header>
+
+  <div class="app">
+    <!-- Navigation -->
+    <nav>
+      <button class="nav-btn active" data-section="dashboard">داشبورد</button>
+      <button class="nav-btn" data-section="transactions">تراکنش‌ها</button>
+      <button class="nav-btn" data-section="reports">گزارش‌ها</button>
+      <button class="nav-btn" data-section="prices">قیمت‌ها</button>
+      <button class="nav-btn" data-section="settings">تنظیمات</button>
+    </nav>
+
+    <!-- ========== DASHBOARD ========== -->
+    <section id="section-dashboard" class="section active">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">ارزش فعلی سبد</div>
+          <div id="stat-value" class="stat-value num">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">بهای تمام‌شده</div>
+          <div id="stat-cost" class="stat-value num">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">سود/زیان تحقق‌یافته</div>
+          <div id="stat-realized" class="stat-value num">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">سود/زیان تحقق‌نیافته</div>
+          <div id="stat-unrealized" class="stat-value num">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">مجموع سود/زیان</div>
+          <div id="stat-total-pnl" class="stat-value num">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">تعداد موقعیت‌ها</div>
+          <div id="stat-count" class="stat-value">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">موقعیت‌های باز</div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>نماد</th>
+                <th>تعداد</th>
+                <th>میانگین خرید</th>
+                <th>قیمت فعلی</th>
+                <th>ارزش بازار</th>
+                <th>سود/زیان تحقق‌نیافته</th>
+                <th>سود/زیان تحقق‌یافته</th>
+              </tr>
+            </thead>
+            <tbody id="positions-body">
+              <tr><td colspan="7" class="empty-state">در حال بارگذاری...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== TRANSACTIONS ========== -->
+    <section id="section-transactions" class="section">
+      <div class="card">
+        <div class="card-title">ثبت تراکنش جدید</div>
+        <form id="form-transaction">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>نوع</label>
+              <select id="select-type" name="type" required>
+                <option value="buy">خرید</option>
+                <option value="sell">فروش</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>نماد</label>
+              <input type="text" name="symbol" id="input-symbol" list="symbol-list" placeholder="مثال: فولاد یا پارند" required autocomplete="off">
+              <datalist id="symbol-list"></datalist>
+            </div>
+            <div class="form-group">
+              <label>تعداد</label>
+              <input type="number" id="input-quantity" name="quantity" min="1" step="1" required>
+            </div>
+            <div class="form-group">
+              <label>قیمت (ریال)</label>
+              <input type="number" id="input-price" name="price" min="1" step="1" required>
+            </div>
+            <div class="form-group">
+              <label>تاریخ</label>
+              <input type="text" id="input-date" name="date" data-jdp data-jdp-only-date placeholder="۱۴۰۴/۱۰/۰۶" required autocomplete="off" readonly>
+            </div>
+            <div class="form-group">
+              <label>یادداشت (اختیاری)</label>
+              <input type="text" name="note" placeholder="توضیح کوتاه">
+            </div>
+          </div>
+          <p id="commission-preview" class="text-sm text-muted mt-2"></p>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary">ثبت تراکنش</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">تاریخچه تراکنش‌ها</div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>تاریخ</th>
+                <th>نماد</th>
+                <th>نوع</th>
+                <th>تعداد</th>
+                <th>قیمت</th>
+                <th>کارمزد</th>
+                <th>ارزش</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="transactions-body">
+              <tr><td colspan="8" class="empty-state">تراکنشی ثبت نشده</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== REPORTS ========== -->
+    <section id="section-reports" class="section">
+      <div class="card">
+        <div class="card-title">عملکرد به تفکیک نماد</div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>نماد</th>
+                <th>مانده</th>
+                <th>بهای تمام‌شده</th>
+                <th>سود/زیان تحقق‌یافته</th>
+                <th>سود/زیان تحقق‌نیافته</th>
+                <th>مجموع</th>
+              </tr>
+            </thead>
+            <tbody id="report-symbols-body">
+              <tr><td colspan="6" class="empty-state">داده‌ای نیست</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">خلاصه ماهانه تراکنش‌ها</div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>ماه</th>
+                <th>خرید (تعداد / ارزش)</th>
+                <th>فروش (تعداد / ارزش)</th>
+                <th>کل تراکنش</th>
+              </tr>
+            </thead>
+            <tbody id="report-monthly-body">
+              <tr><td colspan="4" class="empty-state">داده‌ای نیست</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== PRICES ========== -->
+    <section id="section-prices" class="section">
+      <div class="card">
+        <div class="card-title">
+          <span>قیمت نمادها</span>
+          <button class="btn btn-sm btn-secondary" onclick="refreshLivePrices()">تلاش برای به‌روزرسانی</button>
+        </div>
+        <p id="price-status" class="text-sm text-muted mb-2"></p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>نماد</th>
+                <th>قیمت فعلی</th>
+                <th>منبع</th>
+                <th>زمان به‌روزرسانی</th>
+                <th>قیمت جدید (دستی)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="prices-body">
+              <tr><td colspan="6" class="empty-state">ابتدا تراکنش ثبت کنید</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== SETTINGS ========== -->
+    <section id="section-settings" class="section">
+      <div class="card">
+        <div class="card-title">کلید API قیمت لحظه‌ای (نرخی)</div>
+        <p class="text-sm text-muted mb-2">
+          از سایت <a href="https://nerkhy.ir" target="_blank" rel="noopener" style="color:var(--accent)">nerkhy.ir</a> 
+          با موبایل ثبت‌نام کنید و کلید API بسازید. کلید فقط روی دستگاه خودتان ذخیره می‌شود.
+        </p>
+        <div class="form-group mb-2">
+          <label>API Key</label>
+          <input type="text" id="setting-api-key" placeholder="nk_...." dir="ltr" style="text-align:left">
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="saveApiKey()">ذخیره کلید API</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">نرخ کارمزد (درصد)</div>
+        <p class="text-sm text-muted mb-2">
+          نرخ‌های پیش‌فرض مطابق مصوبه سازمان بورس است و برای همه کارگزاری‌ها از جمله تدبیرگران فردا یکسان است.
+        </p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>کارمزد خرید (%)</label>
+            <input type="number" id="setting-buy-rate" step="0.0001" min="0">
+          </div>
+          <div class="form-group">
+            <label>کارمزد فروش (%)</label>
+            <input type="number" id="setting-sell-rate" step="0.0001" min="0">
+          </div>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="saveSettings()">ذخیره تنظیمات</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">ورود از گزارش کارگزاری (اکسل)</div>
+        <p class="text-sm text-muted mb-2">
+          دو نوع فایل پشتیبانی می‌شود:<br>
+          ۱) <strong>گردش حساب</strong> (خرید/فروش/دریافت/پرداخت)<br>
+          ۲) <strong>گزارش سفارشات</strong> اکسیر (فقط سفارش‌های «انجام‌شده»)
+        </p>
+        <div class="btn-group">
+          <label class="btn btn-primary" style="cursor:pointer">
+            انتخاب فایل اکسل گردش حساب
+            <input type="file" id="input-broker-excel" accept=".xlsx,.xls,.csv" hidden>
+          </label>
+        </div>
+        <p id="broker-import-status" class="text-sm text-muted mt-2"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">بکاپ و انتقال داده (آفلاین)</div>
+        <p class="text-sm text-muted mb-2">
+          برای انتقال بین گوشی و کامپیوتر یا پشتیبان‌گیری محلی، از خروجی JSON استفاده کنید.
+        </p>
+        <div class="btn-group">
+          <button id="btn-export-json" class="btn btn-primary">خروجی JSON</button>
+          <button id="btn-export-excel" class="btn btn-secondary">خروجی CSV (اکسل)</button>
+          <label class="btn btn-secondary" style="cursor:pointer">
+            ورود از فایل JSON
+            <input type="file" id="input-import" accept=".json" hidden>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">بازیابی از گوگل درایو (با لینک)</div>
+        <p class="text-sm text-muted mb-2">
+          فایل JSON پشتیبان را در گوگل درایو آپلود کنید، دسترسی را روی 
+          <strong>Anyone with the link</strong> بگذارید و لینک را اینجا وارد کنید.
+        </p>
+        <div class="form-group mb-2">
+          <label>لینک پشتیبان گوگل درایو</label>
+          <input type="url" id="backup-drive-url" placeholder="https://drive.google.com/file/d/XXXX/view?usp=sharing">
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="saveBackupUrl()">ذخیره لینک</button>
+          <button class="btn btn-secondary" onclick="restoreFromDriveLink()">بازیابی از لینک درایو</button>
+        </div>
+        <p class="text-sm text-muted mt-2" id="backup-url-status"></p>
+        <details class="mt-2">
+          <summary class="text-sm" style="cursor:pointer; color: var(--text-secondary);">راهنمای ساخت لینک درست</summary>
+          <ol class="text-sm text-muted mt-2" style="padding-right: 18px; line-height: 1.8;">
+            <li>از بخش بالا «خروجی JSON» بگیرید و فایل را دانلود کنید.</li>
+            <li>فایل را در گوگل درایو آپلود کنید.</li>
+            <li>روی فایل راست‌کلیک → Share → General access را روی <strong>Anyone with the link</strong> بگذارید.</li>
+            <li>لینک را کپی کنید (معمولاً به شکل <code>https://drive.google.com/file/d/XXXX/view?usp=sharing</code> است).</li>
+            <li>لینک را در کادر بالا بچسبانید و «ذخیره لینک» را بزنید.</li>
+            <li>هر زمان خواستید «بازیابی از لینک درایو» را بزنید تا داده‌ها جایگزین شوند.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-title">درباره برنامه</div>
+        <p class="text-sm text-muted">
+          نسخه ۱.۲ — Local-First PWA<br>
+          داده‌ها فقط روی دستگاه شما ذخیره می‌شود (IndexedDB).<br>
+          کاملاً آفلاین کار می‌کند. قیمت لحظه‌ای با کلید API نرخی.<br>
+          ورود از گزارش گردش حساب کارگزاری پشتیبانی می‌شود.<br>
+          کارمزد پیش‌فرض: خرید ۰٫۳۷۱۲٪ | فروش ۰٫۸۸٪
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@0.9.10/dist/jalalidatepicker.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/calculations.js"></script>
+  <script src="js/prices.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
