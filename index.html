@@ -144,10 +144,19 @@
 
       <div class="card">
         <div class="card-title">تاریخچه تراکنش‌ها</div>
+        <div class="bulk-bar" id="bulk-bar">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" id="check-all-tx" class="tx-check"> انتخاب همه
+          </label>
+          <button class="btn btn-sm btn-danger" onclick="deleteSelectedTx()">حذف انتخاب‌شده‌ها</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteAllTx()">حذف همه تراکنش‌ها</button>
+          <span id="selected-count" class="text-sm text-muted"></span>
+        </div>
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
+                <th style="width:36px"><input type="checkbox" id="check-all-tx-head" class="tx-check" title="انتخاب همه"></th>
                 <th>تاریخ</th>
                 <th>نماد</th>
                 <th>نوع</th>
@@ -159,7 +168,7 @@
               </tr>
             </thead>
             <tbody id="transactions-body">
-              <tr><td colspan="8" class="empty-state">تراکنشی ثبت نشده</td></tr>
+              <tr><td colspan="9" class="empty-state">تراکنشی ثبت نشده</td></tr>
             </tbody>
           </table>
         </div>
@@ -283,11 +292,27 @@
         </p>
         <div class="btn-group">
           <label class="btn btn-primary" style="cursor:pointer">
-            انتخاب فایل اکسل گردش حساب
+            انتخاب فایل معاملات / سفارشات
             <input type="file" id="input-broker-excel" accept=".xlsx,.xls,.csv" hidden>
           </label>
         </div>
         <p id="broker-import-status" class="text-sm text-muted mt-2"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">پرتفوی فعلی و قیمت‌ها (اکسل)</div>
+        <p class="text-sm text-muted mb-2">
+          فایل دارایی فعلی کارگزاری (نماد، تعداد، قیمت پایانی / آخرین معامله) را انتخاب کنید تا:
+          <br>• قیمت‌ها به‌روز شوند
+          <br>• برای اختلاف موجودی با تراکنش‌ها، ردیف تعدیل ساخته شود
+        </p>
+        <div class="btn-group">
+          <label class="btn btn-primary" style="cursor:pointer">
+            انتخاب فایل پرتفوی / دارایی
+            <input type="file" id="input-portfolio-excel" accept=".xlsx,.xls,.csv" hidden>
+          </label>
+        </div>
+        <p id="portfolio-import-status" class="text-sm text-muted mt-2"></p>
       </div>
 
       <div class="card">
@@ -345,6 +370,15 @@
       </div>
     </section>
   </div>
+
+  <!-- Bottom nav (mobile) -->
+  <nav class="bottom-nav" id="bottom-nav">
+    <button class="nav-btn active" data-section="dashboard">داشبورد</button>
+    <button class="nav-btn" data-section="transactions">تراکنش</button>
+    <button class="nav-btn" data-section="reports">گزارش</button>
+    <button class="nav-btn" data-section="prices">قیمت</button>
+    <button class="nav-btn" data-section="settings">تنظیمات</button>
+  </nav>
 
   <!-- Toast container -->
   <div id="toast-container" class="toast-container"></div>

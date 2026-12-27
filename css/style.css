@@ -603,3 +603,75 @@ input[data-jdp] {
   background-position: left 12px center;
   padding-left: 36px;
 }
+
+
+/* ===== Bottom navigation (mobile) ===== */
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  header .header-inner nav,
+  .app > nav {
+    display: none !important;
+  }
+
+  .bottom-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 150;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.25);
+  }
+
+  .bottom-nav .nav-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 0.7rem;
+    border-radius: 10px;
+    min-width: 0;
+  }
+
+  .bottom-nav .nav-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .app {
+    padding-bottom: 90px;
+  }
+}
+
+/* Checkboxes in tables */
+.tx-check {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.bulk-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.bulk-bar.show {
+  display: flex;
+}

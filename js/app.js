@@ -18,6 +18,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupForms();
   setupImportExport();
   setupBrokerImport();
+  setupPortfolioImport();
+  setupBulkChecks();
 
   await loadSettings();
   await refreshData();
@@ -259,10 +261,16 @@ function updateCommissionPreview() {
 
 function renderTransactions() {
   const tbody = document.getElementById('transactions-body');
+  const bulkBar = document.getElementById('bulk-bar');
   const sorted = [...transactions].sort((a, b) => b.date.localeCompare(a.date) || (b.id || 0) - (a.id || 0));
 
+  if (bulkBar) {
+    if (sorted.length > 0) bulkBar.classList.add('show');
+    else bulkBar.classList.remove('show');
+  }
+
   if (sorted.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">تراکنشی ثبت نشده است</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">تراکنشی ثبت نشده</td></tr>`;
     return;
   }
 
@@ -278,6 +286,7 @@ function renderTransactions() {
       : formatCurrency(t.quantity * t.price);
     return `
     <tr>
+      <td><input type="checkbox" class="tx-check tx-row-check" data-id="${t.id}"></td>
       <td>${t.date}</td>
       <td><strong>${isCash ? '—' : t.symbol}</strong></td>
       <td><span class="${typeClass}">${typeLabel}</span></td>
@@ -290,6 +299,8 @@ function renderTransactions() {
       </td>
     </tr>`;
   }).join('');
+
+  updateSelectedCount();
 }
 
 async function deleteTx(id) {
@@ -1007,8 +1018,251 @@ function parseAccountTurnover(rows, headerIdx, header, norm, toNum) {
   return result;
 }
 
+
+// ===================== Bulk delete =====================
+function setupBulkChecks() {
+  const head = document.getElementById('check-all-tx-head');
+  const all = document.getElementById('check-all-tx');
+  const sync = (checked) => {
+    document.querySelectorAll('.tx-row-check').forEach(c => { c.checked = checked; });
+    if (head) head.checked = checked;
+    if (all) all.checked = checked;
+    updateSelectedCount();
+  };
+  if (head) head.addEventListener('change', () => sync(head.checked));
+  if (all) all.addEventListener('change', () => sync(all.checked));
+  document.addEventListener('change', (e) => {
+    if (e.target.classList.contains('tx-row-check')) updateSelectedCount();
+  });
+}
+
+function updateSelectedCount() {
+  const n = document.querySelectorAll('.tx-row-check:checked').length;
+  const el = document.getElementById('selected-count');
+  if (el) el.textContent = n ? n + ' مورد انتخاب شده' : '';
+}
+
+async function deleteSelectedTx() {
+  const ids = [...document.querySelectorAll('.tx-row-check:checked')].map(c => Number(c.dataset.id));
+  if (!ids.length) {
+    showToast('موردی انتخاب نشده', 'error');
+    return;
+  }
+  if (!confirm(ids.length + ' تراکنش حذف شود؟')) return;
+  for (const id of ids) await deleteTransaction(id);
+  await refreshData();
+  updateSymbolList();
+  renderTransactions();
+  renderDashboard();
+  showToast(ids.length + ' تراکنش حذف شد', 'success');
+}
+
+async function deleteAllTx() {
+  if (!transactions.length) return;
+  if (!confirm('همه تراکنش‌ها (' + transactions.length + ' مورد) حذف شوند؟ این عمل برگشت‌ناپذیر است.')) return;
+  await clearAllTransactions();
+  await refreshData();
+  updateSymbolList();
+  renderTransactions();
+  renderDashboard();
+  showToast('همه تراکنش‌ها پاک شد', 'success');
+}
+
+// ===================== Portfolio Excel (holdings + prices) =====================
+function setupPortfolioImport() {
+  const input = document.getElementById('input-portfolio-excel');
+  if (!input) return;
+  input.addEventListener('change', handlePortfolioExcel);
+}
+
+function normalizeSymbol(s) {
+  return String(s || '')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, '')
+    .trim();
+}
+
+/** Strip trailing market digit like شپنا1 → try match شپنا */
+function symbolVariants(s) {
+  const n = normalizeSymbol(s);
+  const variants = [n];
+  if (/\d$/.test(n)) variants.push(n.replace(/\d+$/, ''));
+  else variants.push(n + '1');
+  return [...new Set(variants)];
+}
+
+async function handlePortfolioExcel(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const status = document.getElementById('portfolio-import-status');
+  status.textContent = 'در حال خواندن...';
+
+  try {
+    const data = await readExcelFile(file);
+    const holdings = parseHoldingsFile(data);
+    if (!holdings.length) {
+      status.textContent = 'نمادی در فایل پیدا نشد. ستون‌های «نماد» و «دارایی» لازم است.';
+      showToast('فایل پرتفوی خوانده نشد', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    // 1) Update prices
+    let priceCount = 0;
+    for (const h of holdings) {
+      const px = h.lastPrice || h.closePrice;
+      if (px > 0) {
+        for (const v of symbolVariants(h.symbol)) {
+          await setManualPrice(v, px);
+          currentPrices[v] = px;
+        }
+        priceCount++;
+      }
+    }
+
+    // 2) Reconcile quantities
+    summary = calculateSummary(transactions, currentPrices, commissionBuy, commissionSell);
+    const calcMap = new Map();
+    for (const p of summary.positions) {
+      if (p.quantity > 0) calcMap.set(normalizeSymbol(p.symbol), p.quantity);
+    }
+
+    const adjustments = [];
+    for (const h of holdings) {
+      const variants = symbolVariants(h.symbol);
+      let calcQty = 0;
+      let matchedKey = null;
+      for (const v of variants) {
+        if (calcMap.has(v)) {
+          calcQty = calcMap.get(v);
+          matchedKey = v;
+          break;
+        }
+      }
+      // also check raw
+      if (matchedKey == null && calcMap.has(h.symbol)) {
+        calcQty = calcMap.get(h.symbol);
+        matchedKey = h.symbol;
+      }
+
+      const fileQty = h.quantity;
+      const diff = fileQty - calcQty;
+      if (Math.abs(diff) < 0.0001) continue;
+
+      const useSymbol = matchedKey || normalizeSymbol(h.symbol);
+      const priceHint = h.lastPrice || h.closePrice || 0;
+      adjustments.push({
+        type: diff > 0 ? 'buy' : 'sell',
+        symbol: useSymbol,
+        quantity: Math.abs(diff),
+        price: priceHint,
+        commission: 0,
+        date: h.date || new Date().toLocaleDateString('fa-IR').replace(/-/g, '/'),
+        note: 'تعدیل موجودی از فایل پرتفوی (قیمت را در صورت نیاز ویرایش کنید)',
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    let adjCount = 0;
+    if (adjustments.length) {
+      const msg = adjustments.length + ' اختلاف موجودی پیدا شد. ردیف تعدیل با قیمت آخرین معامله ساخته شود؟\n(بعداً می‌توانید قیمت/تاریخ را ویرایش یا حذف کنید)';
+      if (confirm(msg)) {
+        for (const t of adjustments) {
+          // commission estimate
+          const value = t.quantity * t.price;
+          if (t.price > 0) {
+            t.commission = Math.round(calcCommission(value, t.type, commissionBuy, commissionSell));
+          }
+          await addTransaction(t);
+          adjCount++;
+        }
+      }
+    }
+
+    await refreshData();
+    updateSymbolList();
+    renderDashboard();
+    renderTransactions();
+    renderPrices();
+
+    status.textContent = `قیمت ${priceCount} نماد به‌روز شد. ${adjCount} ردیف تعدیل اضافه شد.`;
+    showToast(status.textContent, 'success');
+  } catch (err) {
+    console.error(err);
+    status.textContent = 'خطا: ' + (err.message || '');
+    showToast('خطا در خواندن فایل پرتفوی', 'error');
+  }
+  e.target.value = '';
+}
+
+function parseHoldingsFile(rows) {
+  if (!rows || rows.length < 2) return [];
+  const norm = (s) => String(s ?? '').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,'').trim();
+  const toNum = (v) => {
+    if (v == null || v === '') return 0;
+    if (typeof v === 'number') return v;
+    const n = Number(String(v).replace(/,/g,'').replace(/٬/g,'').replace(/[^\d.-]/g,''));
+    return isNaN(n) ? 0 : n;
+  };
+
+  let headerIdx = 0;
+  let header = (rows[0] || []).map(norm);
+  for (let i = 0; i < Math.min(5, rows.length); i++) {
+    const row = (rows[i] || []).map(norm);
+    if (row.some(c => c.includes('نماد')) && row.some(c => c.includes('دارایی') || c.includes('تعداد'))) {
+      headerIdx = i;
+      header = row;
+      break;
+    }
+  }
+
+  const col = (...names) => {
+    for (const name of names) {
+      const idx = header.findIndex(h => h.includes(name));
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
+
+  const iSymbol = col('نماد') >= 0 ? col('نماد') : 0;
+  const iQty = col('دارایی', 'تعداد', 'مانده') >= 0 ? col('دارایی', 'تعداد', 'مانده') : 1;
+  const iClose = col('قیمت پایانی');
+  const iLast = col('آخرین معامله', 'قیمت آخرین');
+  const iDate = col('تاریخ');
+
+  // Prefer last trade price column; if header has both پایانی and آخرین
+  let iLastPrice = iLast;
+  let iClosePrice = iClose;
+  // fixed fallback from user file: 0 نماد, 1 دارایی, 3 پایانی, 5 آخرین
+  const result = [];
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const symbol = norm(row[iSymbol]);
+    if (!symbol || symbol === '-' || symbol.includes('جمع')) continue;
+    const quantity = toNum(row[iQty >= 0 ? iQty : 1]);
+    if (quantity <= 0) continue;
+
+    const closePrice = toNum(row[iClosePrice >= 0 ? iClosePrice : 3]);
+    const lastPrice = toNum(row[iLastPrice >= 0 ? iLastPrice : 5]);
+    let date = '';
+    if (iDate >= 0) {
+      date = norm(row[iDate]);
+      // "12:10:17 - 1405/10/06" → 1405/10/06
+      const m = date.match(/(\d{4}\/\d{1,2}\/\d{1,2})/);
+      if (m) date = m[1];
+    }
+
+    result.push({ symbol, quantity, closePrice, lastPrice, date });
+  }
+  return result;
+}
+
 // Expose some functions to global for onclick handlers
 window.deleteTx = deleteTx;
+window.deleteSelectedTx = deleteSelectedTx;
+window.deleteAllTx = deleteAllTx;
 window.updatePrice = updatePrice;
 window.refreshLivePrices = refreshLivePrices;
 window.saveSettings = saveSettings;
