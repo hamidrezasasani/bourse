@@ -249,17 +249,18 @@
     <!-- ========== SETTINGS ========== -->
     <section id="section-settings" class="section">
       <div class="card">
-        <div class="card-title">کلید API قیمت لحظه‌ای (نرخی)</div>
+        <div class="card-title">کلید API قیمت لحظه‌ای (BrsApi)</div>
         <p class="text-sm text-muted mb-2">
-          از سایت <a href="https://nerkhy.ir" target="_blank" rel="noopener" style="color:var(--accent)">nerkhy.ir</a> 
-          با موبایل ثبت‌نام کنید و کلید API بسازید. کلید فقط روی دستگاه خودتان ذخیره می‌شود.
+          از <a href="https://brsapi.ir" target="_blank" rel="noopener" style="color:var(--accent)">BrsApi.ir</a>
+          کلید رایگان بگیرید. این کلید برای به‌روزرسانی قیمت همه نمادهای سبد استفاده می‌شود.
+          کلید فقط روی دستگاه خودتان ذخیره می‌شود.
         </p>
         <div class="form-group mb-2">
-          <label>API Key</label>
-          <input type="text" id="setting-api-key" placeholder="nk_...." dir="ltr" style="text-align:left">
+          <label>کلید BrsApi</label>
+          <input type="text" id="setting-brs-api-key" placeholder="کلید BrsApi" dir="ltr" style="text-align:left">
         </div>
         <div class="btn-group">
-          <button class="btn btn-primary" onclick="saveApiKey()">ذخیره کلید API</button>
+          <button class="btn btn-primary" onclick="saveApiKey()">ذخیره کلید</button>
         </div>
       </div>
 
@@ -363,7 +364,7 @@
         <p class="text-sm text-muted">
           نسخه ۱.۲ — Local-First PWA<br>
           داده‌ها فقط روی دستگاه شما ذخیره می‌شود (IndexedDB).<br>
-          کاملاً آفلاین کار می‌کند. قیمت لحظه‌ای با کلید API نرخی.<br>
+          کاملاً آفلاین کار می‌کند. قیمت لحظه‌ای با کلید BrsApi.<br>
           ورود از گزارش گردش حساب کارگزاری پشتیبانی می‌شود.<br>
           کارمزد پیش‌فرض: خرید ۰٫۳۷۱۲٪ | فروش ۰٫۸۸٪
         </p>

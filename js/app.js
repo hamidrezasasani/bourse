@@ -20,6 +20,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBrokerImport();
   setupPortfolioImport();
   setupBulkChecks();
+  // default BrsApi key (user-provided) if not set
+  (async () => {
+    const existing = await getSetting('brsApiKey', '');
+    if (!existing) {
+      await setSetting('brsApiKey', 'BpZtF4q4vpDaHww6PKKKrhPMVKeANTR5');
+    }
+  })();
 
   await loadSettings();
   await refreshData();
@@ -453,8 +460,8 @@ async function renderSettings() {
   document.getElementById('setting-sell-rate').value = (commissionSell * 100).toFixed(4);
 
   // API Key
-  const apiKey = await getSetting('apiKey', '');
-  const apiInput = document.getElementById('setting-api-key');
+  const apiKey = await getSetting('brsApiKey', '');
+  const apiInput = document.getElementById('setting-brs-api-key');
   if (apiInput) apiInput.value = apiKey || '';
 
   // Load saved Drive backup URL
@@ -467,8 +474,8 @@ async function renderSettings() {
 }
 
 async function saveApiKey() {
-  const key = document.getElementById('setting-api-key').value.trim();
-  await setSetting('apiKey', key);
+  const key = document.getElementById('setting-brs-api-key').value.trim();
+  await setSetting('brsApiKey', key);
   showToast(key ? 'کلید API ذخیره شد' : 'کلید API پاک شد', 'success');
 }
 

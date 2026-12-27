@@ -1,5 +1,5 @@
 /**
- * Price fetching - nerkhy + best-effort tsetmc via CORS proxy
+ * Price fetching - BrsApi (primary) + nerkhy + tsetmc fallbacks
  */
 
 async function getPrices(symbols = []) {
@@ -36,6 +36,57 @@ async function fetchWithCorsFallback(url, options = {}) {
   }
 }
 
+function normSym(s) {
+  return String(s || '')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, '')
+    .trim();
+}
+
+function symbolKeys(s) {
+  const n = normSym(s);
+  const keys = [n];
+  if (/\d$/.test(n)) keys.push(n.replace(/\d+$/, ''));
+  else keys.push(n + '1');
+  return [...new Set(keys)];
+}
+
+/**
+ * BrsApi AllSymbols - returns all market quotes
+ * Fields (tsetmc-style): l18 symbol, pl last, pc close, ...
+ */
+async function fetchBrsApiAll(apiKey) {
+  const url = `https://Api.BrsApi.ir/Tsetmc/AllSymbols.php?key=${encodeURIComponent(apiKey)}&type=1`;
+  const res = await fetchWithCorsFallback(url);
+  if (!res.ok) throw new Error('BrsApi HTTP ' + res.status);
+  const json = await res.json();
+
+  // Response may be array or {data:[]}
+  let items = Array.isArray(json) ? json : (json.data || json.result || json.symbols || []);
+  if (!Array.isArray(items) && typeof json === 'object') {
+    // sometimes keyed object
+    items = Object.values(json);
+  }
+  if (!Array.isArray(items)) items = [];
+
+  const map = new Map(); // norm symbol -> price
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const sym = normSym(item.l18 || item.L18 || item.symbol || item.name || '');
+    if (!sym) continue;
+    const price = Number(
+      item.pl ?? item.PL ?? item.last ?? item.pc ?? item.PC ?? item.close ?? item.price ?? 0
+    );
+    if (price > 0) {
+      map.set(sym, price);
+      // also without trailing digit
+      if (/\d$/.test(sym)) map.set(sym.replace(/\d+$/, ''), price);
+    }
+  }
+  return map;
+}
+
 function parseNerkhyResponse(json) {
   const prices = {};
   const items = json.data || json.quotes || (Array.isArray(json) ? json : []);
@@ -54,10 +105,6 @@ function parseNerkhyResponse(json) {
   return prices;
 }
 
-/**
- * Best-effort: tsetmc instrument search then closing price
- * Often blocked; works sometimes via proxy
- */
 async function tryTsetmcPrice(symbol) {
   try {
     const searchUrl = `https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/${encodeURIComponent(symbol)}/1`;
@@ -67,18 +114,12 @@ async function tryTsetmcPrice(symbol) {
     const list = data.instrumentSearch || data.InstrumentSearch || data || [];
     const arr = Array.isArray(list) ? list : [];
     if (!arr.length) return null;
-
-    // Find best match by symbol name
-    const norm = (s) => String(s || '').replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
-    const target = norm(symbol);
-    let item = arr.find(x => norm(x.lVal18AFC || x.lVal18 || x.instrumentID) === target)
-      || arr.find(x => norm(x.lVal18AFC || '').includes(target) || norm(x.lVal30 || '').includes(target))
+    const target = normSym(symbol);
+    let item = arr.find(x => normSym(x.lVal18AFC || x.lVal18 || '') === target)
+      || arr.find(x => normSym(x.lVal18AFC || '').includes(target))
       || arr[0];
-
     const insCode = item.insCode || item.InsCode || item.instrumentID;
     if (!insCode) return null;
-
-    // Last closing / trade price
     const priceUrl = `https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceInfo/${insCode}`;
     const res2 = await fetchWithCorsFallback(priceUrl);
     if (!res2.ok) return null;
@@ -109,47 +150,78 @@ async function fetchLivePrices(symbols = []) {
   if (location.protocol === 'file:') {
     return {
       success: false,
-      message: 'برای API باید از آدرس http (مثل localhost) باز شود، نه فایل مستقیم.',
+      message: 'برای API باید از آدرس http (مثل GitHub Pages) باز شود.',
       prices: await getPrices(symbols),
       isLive: false
     };
   }
 
-  const apiKey = await getSetting('apiKey', '');
-  let prices = {};
+  const prices = {};
   let message = '';
 
-  // 1) nerkhy
-  if (apiKey) {
+  // 1) BrsApi AllSymbols (best for portfolio batch update)
+  const brsKey = await getSetting('brsApiKey', '') || await getSetting('apiKey', '');
+  if (brsKey) {
     try {
-      const url = `https://nerkhy.ir/v1/quotes?symbols=${encodeURIComponent(symbols.join(','))}`;
-      const res = await fetchWithCorsFallback(url, { headers: { 'x-api-key': apiKey } });
-      if (res.ok) {
-        const json = await res.json();
-        prices = parseNerkhyResponse(json);
-        for (const [sym, price] of Object.entries(prices)) {
-          await setPriceCache(sym, { price, source: 'nerkhy' });
+      const map = await fetchBrsApiAll(brsKey);
+      let hit = 0;
+      for (const sym of symbols) {
+        let found = null;
+        for (const k of symbolKeys(sym)) {
+          if (map.has(k)) { found = map.get(k); break; }
+          if (map.has(normSym(k))) { found = map.get(normSym(k)); break; }
         }
-        if (Object.keys(prices).length) {
-          message = `نرخی: ${Object.keys(prices).length} نماد. `;
+        // also scan map keys for partial match
+        if (found == null) {
+          for (const [mk, mv] of map.entries()) {
+            if (symbolKeys(sym).some(sk => mk === sk || mk.startsWith(sk) || sk.startsWith(mk))) {
+              found = mv;
+              break;
+            }
+          }
         }
-      } else {
-        message = `نرخی HTTP ${res.status}. `;
+        if (found != null) {
+          prices[sym] = found;
+          await setPriceCache(sym, { price: found, source: 'brsapi' });
+          hit++;
+        }
       }
+      if (hit) message += `BrsApi: ${hit} نماد. `;
+      else message += 'BrsApi پاسخ داد ولی نمادهای شما پیدا نشد. ';
     } catch (err) {
-      message = 'نرخی در دسترس نیست. ';
-      console.warn(err);
+      console.warn('BrsApi failed', err);
+      message += 'BrsApi در دسترس نیست. ';
     }
   } else {
-    message = 'کلید API نیست. ';
+    message += 'کلید BrsApi تنظیم نشده. ';
   }
 
-  // 2) tsetmc for missing symbols (limited, sequential to avoid flood)
-  const missing = symbols.filter(s => prices[s] == null);
-  if (missing.length) {
-    message += 'تلاش از tsetmc... ';
+  // 2) nerkhy for still missing (if separate key)
+  const missing1 = symbols.filter(s => prices[s] == null);
+  const nerkhyKey = await getSetting('nerkhyApiKey', '');
+  if (missing1.length && nerkhyKey) {
+    try {
+      const url = `https://nerkhy.ir/v1/quotes?symbols=${encodeURIComponent(missing1.join(','))}`;
+      const res = await fetchWithCorsFallback(url, { headers: { 'x-api-key': nerkhyKey } });
+      if (res.ok) {
+        const json = await res.json();
+        const parsed = parseNerkhyResponse(json);
+        for (const [sym, price] of Object.entries(parsed)) {
+          prices[sym] = price;
+          await setPriceCache(sym, { price, source: 'nerkhy' });
+        }
+        if (Object.keys(parsed).length) message += `نرخی: ${Object.keys(parsed).length}. `;
+      }
+    } catch (err) {
+      console.warn('nerkhy', err);
+    }
+  }
+
+  // 3) tsetmc for remaining (limited)
+  const missing2 = symbols.filter(s => prices[s] == null);
+  if (missing2.length) {
     let got = 0;
-    for (const sym of missing.slice(0, 12)) {
+    for (const sym of missing2.slice(0, 8)) {
       const p = await tryTsetmcPrice(sym);
       if (p) {
         prices[sym] = p;
@@ -157,15 +229,14 @@ async function fetchLivePrices(symbols = []) {
         got++;
       }
     }
-    if (got) message += `${got} نماد از tsetmc. `;
-    else message += 'tsetmc هم پاسخ نداد (محدودیت شبکه/CORS). ';
+    if (got) message += `tsetmc: ${got}. `;
   }
 
   const all = await getPrices(symbols);
   const merged = { ...all, ...prices };
 
   if (!Object.keys(prices).length) {
-    message += 'قیمت زنده‌ای نیامد — دستی وارد کنید یا از اکسل کارگزاری استفاده کنید.';
+    message += 'قیمت زنده‌ای نیامد — دستی یا از فایل پرتفوی وارد کنید.';
   }
 
   return {
