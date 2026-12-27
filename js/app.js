@@ -566,7 +566,7 @@ async function restoreFromDriveLink() {
 
   const directUrl = toDirectDriveUrl(url);
 
-  if (!confirm('با بازیابی، تمام تراکنش‌های فعلی جایگزین می‌شوند. ادامه می‌دهید؟')) {
+  if (!confirm('با بازیابی، تمام اطلاعات فعلی (تراکنش‌ها، قیمت‌ها و تنظیمات مرتبط) پاک و با فایل پشتیبان جایگزین می‌شوند. ادامه می‌دهید؟')) {
     return;
   }
 
@@ -590,15 +590,19 @@ async function restoreFromDriveLink() {
     const data = JSON.parse(text);
 
     if (!data.transactions || !Array.isArray(data.transactions)) {
-      throw new Error('فرمت فایل نامعتبر است');
+      throw new Error('فرمت فایل نامعتبر');
     }
 
     await importAllData(data);
     await refreshData();
+    updateSymbolList();
     renderDashboard();
     renderTransactions();
-    renderReports();
-    showToast(`بازیابی موفق: ${data.transactions.length} تراکنش بارگذاری شد`, 'success');
+    renderPrices();
+    renderSettings();
+    const nTx = (data.transactions || []).length;
+    const nPx = (data.prices || []).length;
+    showToast(`بازیابی کامل از درایو: ${nTx} تراکنش، ${nPx} قیمت`, 'success');
   } catch (err) {
     console.error(err);
     showToast('خطا در بازیابی. مطمئن شوید لینک عمومی است و فایل JSON معتبر است.', 'error');
@@ -619,42 +623,118 @@ async function exportJSON() {
   showToast('فایل JSON دانلود شد', 'success');
 }
 
-function exportExcel() {
-  // Simple CSV that Excel can open (UTF-8 BOM for Persian)
-  const headers = ['تاریخ', 'نماد', 'نوع', 'تعداد', 'قیمت', 'کارمزد', 'ارزش', 'یادداشت'];
-  const rows = transactions.map(t => [
-    t.date,
-    t.symbol,
-    t.type === 'buy' ? 'خرید' : 'فروش',
-    t.quantity,
-    t.price,
-    t.commission,
-    t.quantity * t.price,
-    t.note || ''
+async function exportExcel() {
+  // Build workbook with two sheets: سبد + تراکنش‌ها
+  if (typeof XLSX === 'undefined') {
+    showToast('کتابخانه اکسل بارگذاری نشده', 'error');
+    return;
+  }
+
+  summary = calculateSummary(transactions, currentPrices, commissionBuy, commissionSell);
+
+  // Sheet 1: current portfolio
+  const portfolioRows = [
+    ['نماد', 'تعداد', 'قیمت میانگین', 'قیمت فعلی', 'ارزش خرید', 'ارزش فعلی', 'سود/زیان', 'بازده %']
+  ];
+  for (const p of summary.positions) {
+    if (p.quantity <= 0) continue;
+    const cur = currentPrices[p.symbol] || 0;
+    const cost = p.quantity * p.avgPrice;
+    const value = p.quantity * cur;
+    const pl = value - cost;
+    const ret = cost > 0 ? (pl / cost) * 100 : 0;
+    portfolioRows.push([
+      p.symbol,
+      p.quantity,
+      Math.round(p.avgPrice),
+      cur || '',
+      Math.round(cost),
+      Math.round(value),
+      Math.round(pl),
+      Math.round(ret * 100) / 100
+    ]);
+  }
+  // totals row
+  portfolioRows.push([]);
+  portfolioRows.push([
+    'جمع',
+    '',
+    '',
+    '',
+    Math.round(summary.totalCost || 0),
+    Math.round(summary.totalValue || 0),
+    Math.round(summary.unrealizedPL || 0),
+    ''
   ]);
+  portfolioRows.push([]);
+  portfolioRows.push(['سود/زیان تحقق‌یافته', Math.round(summary.realizedPL || 0)]);
+  portfolioRows.push(['تاریخ خروجی', new Date().toLocaleString('fa-IR')]);
 
-  let csv = '\uFEFF' + headers.join(',') + '\n';
-  rows.forEach(r => {
-    csv += r.map(c => `"${c}"`).join(',') + '\n';
-  });
+  // Sheet 2: transactions
+  const typeLabel = { buy: 'خرید', sell: 'فروش', deposit: 'دریافت', withdraw: 'پرداخت' };
+  const txRows = [
+    ['تاریخ', 'نماد', 'نوع', 'تعداد', 'قیمت', 'کارمزد', 'ارزش', 'مبلغ نقدی', 'یادداشت']
+  ];
+  const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+  for (const t of sorted) {
+    const isCash = t.type === 'deposit' || t.type === 'withdraw';
+    txRows.push([
+      t.date,
+      isCash ? '' : t.symbol,
+      typeLabel[t.type] || t.type,
+      isCash ? '' : t.quantity,
+      isCash ? '' : t.price,
+      isCash ? '' : t.commission,
+      isCash ? '' : Math.round(t.quantity * t.price),
+      isCash ? (t.amount || 0) : '',
+      t.note || ''
+    ]);
+  }
 
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  downloadBlob(blob, `bourse-transactions-${new Date().toISOString().slice(0, 10)}.csv`);
-  showToast('فایل CSV (قابل باز شدن در اکسل) دانلود شد', 'success');
+  // Sheet 3: prices
+  const priceRows = [['نماد', 'قیمت', 'منبع', 'زمان به‌روزرسانی']];
+  try {
+    const prices = await getAllPriceCache();
+    for (const p of prices) {
+      priceRows.push([
+        p.symbol,
+        p.price || '',
+        p.source || '',
+        p.updatedAt || p.time || ''
+      ]);
+    }
+  } catch (_) {}
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(portfolioRows), 'سبد');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txRows), 'تراکنش‌ها');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(priceRows), 'قیمت‌ها');
+  XLSX.writeFile(wb, `bourse-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  showToast('فایل اکسل (سبد + تراکنش‌ها + قیمت‌ها) دانلود شد', 'success');
 }
 
 async function importFile(e) {
   const file = e.target.files[0];
   if (!file) return;
 
+  if (!confirm('همه اطلاعات فعلی پاک و با این پشتیبان جایگزین می‌شود. ادامه می‌دهید؟')) {
+    e.target.value = '';
+    return;
+  }
+
   try {
     const text = await file.text();
     const data = JSON.parse(text);
     await importAllData(data);
     await refreshData();
+    updateSymbolList();
     renderDashboard();
     renderTransactions();
-    showToast(`تعداد ${data.transactions.length} تراکنش وارد شد`, 'success');
+    renderPrices();
+    renderSettings();
+    const nTx = (data.transactions || []).length;
+    const nPx = (data.prices || []).length;
+    showToast(`بازیابی کامل: ${nTx} تراکنش، ${nPx} قیمت`, 'success');
   } catch (err) {
     showToast('خطا در خواندن فایل. فقط فایل JSON خروجی همین برنامه را وارد کنید.', 'error');
     console.error(err);

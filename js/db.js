@@ -147,6 +147,17 @@ async function setPriceCache(symbol, data) {
   });
 }
 
+async function clearAllPriceCache() {
+  const database = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction('priceCache', 'readwrite');
+    const store = tx.objectStore('priceCache');
+    const request = store.clear();
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
 async function getAllPriceCache() {
   const database = await openDB();
   return new Promise((resolve, reject) => {
@@ -160,31 +171,58 @@ async function getAllPriceCache() {
 
 async function exportAllData() {
   const transactions = await getAllTransactions();
+  const prices = await getAllPriceCache();
   const settings = {};
-  // Export common settings
-  const keys = ['commissionBuy', 'commissionSell', 'apiKey'];
+  const keys = [
+    'commissionBuy', 'commissionSell', 'apiKey',
+    'backupDriveUrl', 'theme'
+  ];
   for (const key of keys) {
     settings[key] = await getSetting(key);
   }
+  // Collect unique symbols from transactions + prices
+  const symbols = new Set();
+  for (const t of transactions) {
+    if (t.symbol && t.symbol !== '-') symbols.add(t.symbol);
+  }
+  for (const p of prices) {
+    if (p.symbol) symbols.add(p.symbol);
+  }
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     transactions,
+    prices,
+    symbols: [...symbols].sort(),
     settings
   };
 }
 
+/**
+ * Full replace: clears transactions + prices, then loads backup.
+ * Never merges — avoids conflicts.
+ */
 async function importAllData(data) {
   if (!data || !Array.isArray(data.transactions)) {
     throw new Error('فرمت داده نامعتبر است');
   }
 
+  // Full wipe
   await clearAllTransactions();
+  await clearAllPriceCache();
 
   for (const t of data.transactions) {
-    // Remove id so autoIncrement creates new ones
     const { id, ...rest } = t;
     await addTransaction(rest);
+  }
+
+  // Restore prices (v2) or ignore if missing (old backups)
+  if (Array.isArray(data.prices)) {
+    for (const p of data.prices) {
+      if (!p || !p.symbol) continue;
+      const { symbol, ...rest } = p;
+      await setPriceCache(symbol, rest);
+    }
   }
 
   if (data.settings) {
