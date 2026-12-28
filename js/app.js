@@ -22,13 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBulkChecks();
   setupEditTxForm();
   setupDeviceFileInput();
-  // default BrsApi key (user-provided) if not set
-  (async () => {
-    const existing = await getSetting('brsApiKey', '');
-    if (!existing) {
-      await setSetting('brsApiKey', 'BpZtF4q4vpDaHww6PKKKrhPMVKeANTR5');
-    }
-  })();
+  await ensureDefaultSettings();
 
   await loadSettings();
   await refreshData();
@@ -204,6 +198,7 @@ function renderDashboard() {
   document.getElementById('stat-count').textContent = positionCount;
 
   renderPositionsTable();
+  updatePriceTimestampUI();
 }
 
 /** Dashboard column definitions */
@@ -215,6 +210,10 @@ const DASH_COLS = [
   { id: 'close', label: 'پایانی', defaultOn: true },
   { id: 'lastPct', label: '% آخرین', defaultOn: true },
   { id: 'closePct', label: '% پایانی', defaultOn: true },
+  { id: 'bidPrice', label: 'قیمت تقاضا', defaultOn: false },
+  { id: 'bidQty', label: 'حجم تقاضا', defaultOn: false },
+  { id: 'askPrice', label: 'قیمت عرضه', defaultOn: false },
+  { id: 'askQty', label: 'حجم عرضه', defaultOn: false },
   { id: 'value', label: 'ارزش', defaultOn: true },
   { id: 'upl', label: 'سود/زیان تحقق‌نیافته', defaultOn: true },
   { id: 'rpl', label: 'سود/زیان تحقق‌یافته', defaultOn: false }
@@ -307,6 +306,10 @@ async function renderPositionsTable() {
       close: `<td class="num">${close != null ? formatCurrency(close) : '—'}</td>`,
       lastPct: `<td class="num">${fmtPct(meta.lastPct)}</td>`,
       closePct: `<td class="num">${fmtPct(meta.closePct)}</td>`,
+      bidPrice: `<td class="num">${meta.bidPrice != null ? formatCurrency(meta.bidPrice) : '—'}</td>`,
+      bidQty: `<td class="num">${meta.bidQty != null ? formatNumber(meta.bidQty) : '—'}</td>`,
+      askPrice: `<td class="num">${meta.askPrice != null ? formatCurrency(meta.askPrice) : '—'}</td>`,
+      askQty: `<td class="num">${meta.askQty != null ? formatNumber(meta.askQty) : '—'}</td>`,
       value: `<td class="num">${p.marketValue != null ? formatCurrency(p.marketValue) : '—'}</td>`,
       upl: `<td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">${
         p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'
@@ -666,9 +669,9 @@ async function renderSettings() {
   // API Key
   const apiKey = await getSetting('brsApiKey', '');
   const apiInput = document.getElementById('setting-brs-api-key');
-  if (apiInput) apiInput.value = apiKey || '';
+  if (apiInput) apiInput.value = apiKey || DEFAULT_BRS_API_KEY || '';
   const proxyInput = document.getElementById('setting-price-proxy');
-  if (proxyInput) proxyInput.value = (await getSetting('priceProxyUrl', '')) || '';
+  if (proxyInput) proxyInput.value = (await getSetting('priceProxyUrl', '')) || DEFAULT_PRICE_PROXY || '';
 
   // Load saved Drive backup URL
   const savedUrl = await getSetting('backupDriveUrl', '');
@@ -1748,6 +1751,107 @@ window.forceLoadFromFolder = forceLoadFromFolder;
 window.disconnectDataFolder = disconnectDataFolder;
 
 window.savePriceProxy = savePriceProxy;
+
+
+// ===================== Defaults + auto price refresh =====================
+const DEFAULT_BRS_API_KEY = 'BpZtF4q4vpDaHww6PKKKrhPMVKeANTR5';
+const DEFAULT_PRICE_PROXY = 'https://bourse-proxy2.hamidrezasasani.workers.dev';
+const PRICE_AUTO_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+
+let priceAutoTimer = null;
+
+async function ensureDefaultSettings() {
+  const key = await getSetting('brsApiKey', '');
+  if (!key) await setSetting('brsApiKey', DEFAULT_BRS_API_KEY);
+  const proxy = await getSetting('priceProxyUrl', '');
+  if (!proxy) await setSetting('priceProxyUrl', DEFAULT_PRICE_PROXY);
+}
+
+async function updatePriceTimestampUI() {
+  const el = document.getElementById('price-updated-at');
+  if (!el) return;
+  const ts = await getSetting('pricesUpdatedAt', null);
+  if (!ts) {
+    el.textContent = 'زمان قیمت: هنوز به‌روز نشده';
+    return;
+  }
+  try {
+    const d = new Date(ts);
+    el.textContent = 'زمان قیمت: ' + d.toLocaleString('fa-IR');
+  } catch {
+    el.textContent = 'زمان قیمت: ' + ts;
+  }
+}
+
+async function refreshPricesFromDashboard() {
+  const btn = document.getElementById('btn-dash-refresh');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'در حال به‌روزرسانی...';
+  }
+  try {
+    if (!navigator.onLine) {
+      showToast('آفلاین هستید', 'error');
+      return;
+    }
+    const symbols = summary && summary.positions
+      ? summary.positions.filter(p => p.quantity > 0).map(p => p.symbol)
+      : [...new Set(transactions.map(t => t.symbol).filter(s => s && s !== '-'))];
+    if (!symbols.length) {
+      showToast('نمادی برای به‌روزرسانی نیست', 'error');
+      return;
+    }
+    const result = await fetchLivePrices(symbols);
+    await setSetting('pricesUpdatedAt', new Date().toISOString());
+    await refreshData();
+    renderDashboard();
+    renderPrices();
+    await updatePriceTimestampUI();
+    showToast(result.message || (result.success ? 'قیمت‌ها به‌روز شد' : 'به‌روزرسانی کامل نشد'), result.success ? 'success' : 'error');
+  } catch (e) {
+    console.error(e);
+    showToast('خطا در به‌روزرسانی قیمت', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'به‌روزرسانی قیمت';
+    }
+  }
+}
+
+function startPriceAutoRefresh() {
+  stopPriceAutoRefresh();
+  priceAutoTimer = setInterval(async () => {
+    if (!navigator.onLine) return;
+    if (document.hidden) return; // skip when tab not visible
+    try {
+      const symbols = summary && summary.positions
+        ? summary.positions.filter(p => p.quantity > 0).map(p => p.symbol)
+        : [];
+      if (!symbols.length) return;
+      const result = await fetchLivePrices(symbols);
+      if (result && result.success) {
+        await setSetting('pricesUpdatedAt', new Date().toISOString());
+        await refreshData();
+        if (currentSection === 'dashboard') renderDashboard();
+        if (currentSection === 'prices') renderPrices();
+        await updatePriceTimestampUI();
+      }
+    } catch (e) {
+      console.warn('auto price refresh', e);
+    }
+  }, PRICE_AUTO_INTERVAL_MS);
+}
+
+function stopPriceAutoRefresh() {
+  if (priceAutoTimer) {
+    clearInterval(priceAutoTimer);
+    priceAutoTimer = null;
+  }
+}
+
+window.refreshPricesFromDashboard = refreshPricesFromDashboard;
+
 window.openEditTx = openEditTx;
 window.closeEditTx = closeEditTx;
 window.deleteTx = deleteTx;

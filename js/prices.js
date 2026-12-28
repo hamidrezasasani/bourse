@@ -79,6 +79,11 @@ function buildBrsPriceIndex(items) {
     const closePct = numField(item, 'pcp', 'PCP');
     const lastChg = numField(item, 'plc', 'PLC');
     const closeChg = numField(item, 'pcc', 'PCC');
+    // best bid/ask (تقاضا/عرضه) — tsetmc style pd1/po1/qd1/qo1
+    const bidPrice = numField(item, 'pd1', 'PD1', 'bid', 'Bid');
+    const askPrice = numField(item, 'po1', 'PO1', 'ask', 'Ask');
+    const bidQty = numField(item, 'qd1', 'QD1', 'bidVol', 'bidqty');
+    const askQty = numField(item, 'qo1', 'QO1', 'askVol', 'askqty');
     const entry = {
       price: extracted.price,
       field: extracted.field,
@@ -87,7 +92,11 @@ function buildBrsPriceIndex(items) {
       lastPct,
       closePct,
       lastChg,
-      closeChg
+      closeChg,
+      bidPrice: bidPrice != null && bidPrice > 0 ? bidPrice : null,
+      askPrice: askPrice != null && askPrice > 0 ? askPrice : null,
+      bidQty: bidQty != null && bidQty >= 0 ? bidQty : null,
+      askQty: askQty != null && askQty >= 0 ? askQty : null
     };
     exact.set(l18, entry);
     const b = baseSym(l18);
@@ -146,6 +155,10 @@ async function applyBrsApiPayload(json, symbols = []) {
       closePct: hit.closePct,
       lastChg: hit.lastChg,
       closeChg: hit.closeChg,
+      bidPrice: hit.bidPrice,
+      askPrice: hit.askPrice,
+      bidQty: hit.bidQty,
+      askQty: hit.askQty,
       source: 'brsapi',
       field: hit.field,
       matchedAs: hit.l18
