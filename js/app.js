@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBrokerImport();
   setupPortfolioImport();
   setupBulkChecks();
+  setupEditTxForm();
   setupDeviceFileInput();
   // default BrsApi key (user-provided) if not set
   (async () => {
@@ -202,28 +203,120 @@ function renderDashboard() {
 
   document.getElementById('stat-count').textContent = positionCount;
 
-  // Positions table
+  renderPositionsTable();
+}
+
+/** Dashboard column definitions */
+const DASH_COLS = [
+  { id: 'symbol', label: 'نماد', always: true },
+  { id: 'qty', label: 'تعداد', defaultOn: true },
+  { id: 'avg', label: 'میانگین', defaultOn: true },
+  { id: 'last', label: 'آخرین قیمت', defaultOn: true },
+  { id: 'close', label: 'پایانی', defaultOn: true },
+  { id: 'lastPct', label: '% آخرین', defaultOn: true },
+  { id: 'closePct', label: '% پایانی', defaultOn: true },
+  { id: 'value', label: 'ارزش', defaultOn: true },
+  { id: 'upl', label: 'سود/زیان تحقق‌نیافته', defaultOn: true },
+  { id: 'rpl', label: 'سود/زیان تحقق‌یافته', defaultOn: false }
+];
+
+let dashColVisible = null;
+
+async function loadDashColPrefs() {
+  const saved = await getSetting('dashCols', null);
+  dashColVisible = {};
+  for (const c of DASH_COLS) {
+    if (c.always) dashColVisible[c.id] = true;
+    else if (saved && typeof saved[c.id] === 'boolean') dashColVisible[c.id] = saved[c.id];
+    else dashColVisible[c.id] = !!c.defaultOn;
+  }
+}
+
+async function saveDashColPrefs() {
+  await setSetting('dashCols', dashColVisible);
+}
+
+function setupDashColToggles() {
+  const box = document.getElementById('dash-col-toggles');
+  if (!box || box.dataset.ready) return;
+  box.dataset.ready = '1';
+  const span = box.querySelector('.text-muted') || box.firstChild;
+  // rebuild toggles
+  box.innerHTML = '<span class="text-sm text-muted">نمایش ستون‌ها:</span>';
+  for (const c of DASH_COLS) {
+    if (c.always) continue;
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !dashColVisible || dashColVisible[c.id] !== false;
+    cb.dataset.col = c.id;
+    cb.addEventListener('change', async () => {
+      if (!dashColVisible) await loadDashColPrefs();
+      dashColVisible[c.id] = cb.checked;
+      await saveDashColPrefs();
+      renderPositionsTable();
+    });
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode(' ' + c.label));
+    box.appendChild(lab);
+  }
+}
+
+function fmtPct(v) {
+  if (v == null || !isFinite(v)) return '—';
+  const cls = v > 0 ? 'positive' : (v < 0 ? 'negative' : '');
+  const sign = v > 0 ? '+' : '';
+  return `<span class="${cls}">${sign}${Number(v).toFixed(2)}٪</span>`;
+}
+
+async function renderPositionsTable() {
+  if (!dashColVisible) await loadDashColPrefs();
+  setupDashColToggles();
+  // sync checkbox states
+  document.querySelectorAll('#dash-col-toggles input[data-col]').forEach(cb => {
+    cb.checked = !!dashColVisible[cb.dataset.col];
+  });
+
+  const cols = DASH_COLS.filter(c => c.always || dashColVisible[c.id]);
+  const head = document.getElementById('positions-head');
   const tbody = document.getElementById('positions-body');
-  if (summary.positions.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">هنوز موقعیتی ثبت نشده است</td></tr>`;
+  if (!head || !tbody) return;
+
+  head.innerHTML = cols.map(c => `<th>${c.label}</th>`).join('');
+
+  if (!summary || !summary.positions.length) {
+    tbody.innerHTML = `<tr><td colspan="${cols.length}" class="empty-state">هنوز موقعیتی ثبت نشده است</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = summary.positions.map(p => `
-    <tr>
-      <td><strong>${p.symbol}</strong></td>
-      <td class="num">${formatNumber(p.quantity)}</td>
-      <td class="num">${formatCurrency(p.avgPrice)}</td>
-      <td class="num">${p.currentPrice != null ? formatCurrency(p.currentPrice) : '—'}</td>
-      <td class="num">${p.marketValue != null ? formatCurrency(p.marketValue) : '—'}</td>
-      <td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">
-        ${p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'}
-        ${p.unrealizedPercent != null ? `<br><small>${formatPercent(p.unrealizedPercent)}</small>` : ''}
-      </td>
-      <td class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</td>
-    </tr>
-  `).join('');
+  // Load price metas for symbols
+  const metas = {};
+  for (const p of summary.positions) {
+    metas[p.symbol] = await getPriceMeta(p.symbol);
+  }
+
+  tbody.innerHTML = summary.positions.map(p => {
+    const meta = metas[p.symbol] || {};
+    const last = p.currentPrice != null ? p.currentPrice : meta.price;
+    const close = meta.close != null ? meta.close : null;
+    const cells = {
+      symbol: `<td><strong>${p.symbol}</strong></td>`,
+      qty: `<td class="num">${formatNumber(p.quantity)}</td>`,
+      avg: `<td class="num">${formatCurrency(p.avgPrice)}</td>`,
+      last: `<td class="num">${last != null ? formatCurrency(last) : '—'}</td>`,
+      close: `<td class="num">${close != null ? formatCurrency(close) : '—'}</td>`,
+      lastPct: `<td class="num">${fmtPct(meta.lastPct)}</td>`,
+      closePct: `<td class="num">${fmtPct(meta.closePct)}</td>`,
+      value: `<td class="num">${p.marketValue != null ? formatCurrency(p.marketValue) : '—'}</td>`,
+      upl: `<td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">${
+        p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'
+      }${p.unrealizedPercent != null ? `<br><small>${formatPercent(p.unrealizedPercent)}</small>` : ''}</td>`,
+      rpl: `<td class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</td>`
+    };
+    return '<tr>' + cols.map(c => cells[c.id]).join('') + '</tr>';
+  }).join('');
 }
+
 
 // ===================== Transactions =====================
 function setupForms() {
@@ -325,13 +418,100 @@ function renderTransactions() {
       <td class="num">${price}</td>
       <td class="num">${commission}</td>
       <td class="num">${value}</td>
-      <td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm btn-secondary" onclick="openEditTx(${t.id})">ویرایش</button>
         <button class="btn btn-sm btn-danger" onclick="deleteTx(${t.id})">حذف</button>
       </td>
     </tr>`;
   }).join('');
 
   updateSelectedCount();
+}
+
+
+function openEditTx(id) {
+  const t = transactions.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById('edit-tx-id').value = t.id;
+  document.getElementById('edit-type').value = t.type || 'buy';
+  document.getElementById('edit-symbol').value = t.symbol || '';
+  document.getElementById('edit-quantity').value = t.quantity != null ? t.quantity : '';
+  document.getElementById('edit-price').value = t.price != null ? t.price : '';
+  document.getElementById('edit-commission').value = t.commission != null ? t.commission : '';
+  document.getElementById('edit-amount').value = t.amount != null ? t.amount : '';
+  document.getElementById('edit-date').value = t.date || '';
+  document.getElementById('edit-note').value = t.note || '';
+  const modal = document.getElementById('modal-edit-tx');
+  modal.classList.add('open');
+  // toggle cash fields
+  toggleEditCashFields();
+}
+
+function closeEditTx() {
+  const modal = document.getElementById('modal-edit-tx');
+  if (modal) modal.classList.remove('open');
+}
+
+function toggleEditCashFields() {
+  const type = document.getElementById('edit-type').value;
+  const isCash = type === 'deposit' || type === 'withdraw';
+  document.getElementById('edit-symbol').disabled = isCash;
+  document.getElementById('edit-quantity').disabled = isCash;
+  document.getElementById('edit-price').disabled = isCash;
+  document.getElementById('edit-commission').disabled = isCash;
+  document.getElementById('edit-amount').disabled = !isCash;
+}
+
+function setupEditTxForm() {
+  const form = document.getElementById('form-edit-tx');
+  if (!form || form.dataset.ready) return;
+  form.dataset.ready = '1';
+  document.getElementById('edit-type').addEventListener('change', toggleEditCashFields);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Number(document.getElementById('edit-tx-id').value);
+    const type = document.getElementById('edit-type').value;
+    const isCash = type === 'deposit' || type === 'withdraw';
+    const updated = {
+      id,
+      type,
+      symbol: isCash ? '-' : document.getElementById('edit-symbol').value.trim(),
+      quantity: isCash ? 0 : Number(document.getElementById('edit-quantity').value),
+      price: isCash ? 0 : Number(document.getElementById('edit-price').value),
+      commission: isCash ? 0 : Number(document.getElementById('edit-commission').value || 0),
+      amount: isCash ? Number(document.getElementById('edit-amount').value || 0) : undefined,
+      date: document.getElementById('edit-date').value.trim(),
+      note: document.getElementById('edit-note').value.trim()
+    };
+    if (!updated.date) {
+      showToast('تاریخ الزامی است', 'error');
+      return;
+    }
+    if (!isCash && (!updated.symbol || updated.quantity <= 0 || updated.price <= 0)) {
+      showToast('نماد، تعداد و قیمت را درست وارد کنید', 'error');
+      return;
+    }
+    if (isCash && updated.amount <= 0) {
+      showToast('مبلغ را وارد کنید', 'error');
+      return;
+    }
+    try {
+      // keep createdAt if exists
+      const old = transactions.find(x => x.id === id);
+      if (old && old.createdAt) updated.createdAt = old.createdAt;
+      updated.updatedAt = new Date().toISOString();
+      await updateTransaction(updated);
+      closeEditTx();
+      await refreshData();
+      updateSymbolList();
+      renderTransactions();
+      renderDashboard();
+      showToast('تراکنش ویرایش شد', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('خطا در ذخیره ویرایش', 'error');
+    }
+  });
 }
 
 async function deleteTx(id) {
@@ -1568,6 +1748,8 @@ window.forceLoadFromFolder = forceLoadFromFolder;
 window.disconnectDataFolder = disconnectDataFolder;
 
 window.savePriceProxy = savePriceProxy;
+window.openEditTx = openEditTx;
+window.closeEditTx = closeEditTx;
 window.deleteTx = deleteTx;
 window.deleteSelectedTx = deleteSelectedTx;
 window.deleteAllTx = deleteAllTx;

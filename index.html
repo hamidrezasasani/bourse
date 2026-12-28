@@ -79,21 +79,16 @@
 
       <div class="card">
         <div class="card-title">موقعیت‌های باز</div>
+        <div class="col-toggles" id="dash-col-toggles">
+          <span class="text-sm text-muted">نمایش ستون‌ها:</span>
+        </div>
         <div class="table-wrapper">
-          <table>
+          <table id="positions-table">
             <thead>
-              <tr>
-                <th>نماد</th>
-                <th>تعداد</th>
-                <th>میانگین خرید</th>
-                <th>قیمت فعلی</th>
-                <th>ارزش بازار</th>
-                <th>سود/زیان تحقق‌نیافته</th>
-                <th>سود/زیان تحقق‌یافته</th>
-              </tr>
+              <tr id="positions-head"></tr>
             </thead>
             <tbody id="positions-body">
-              <tr><td colspan="7" class="empty-state">در حال بارگذاری...</td></tr>
+              <tr><td colspan="12" class="empty-state">در حال بارگذاری...</td></tr>
             </tbody>
           </table>
         </div>
@@ -478,6 +473,63 @@
     <button class="nav-btn" data-section="prices">قیمت</button>
     <button class="nav-btn" data-section="settings">تنظیمات</button>
   </nav>
+
+  
+  <!-- Edit transaction modal -->
+  <div id="modal-edit-tx" class="modal-overlay" onclick="if(event.target===this)closeEditTx()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>ویرایش تراکنش</h3>
+        <button type="button" class="modal-close" onclick="closeEditTx()" aria-label="بستن">&times;</button>
+      </div>
+      <form id="form-edit-tx">
+        <input type="hidden" id="edit-tx-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>نوع</label>
+            <select id="edit-type" required>
+              <option value="buy">خرید</option>
+              <option value="sell">فروش</option>
+              <option value="deposit">دریافت</option>
+              <option value="withdraw">پرداخت</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>نماد</label>
+            <input type="text" id="edit-symbol" list="symbol-list" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>تعداد</label>
+            <input type="number" id="edit-quantity" min="0" step="any">
+          </div>
+          <div class="form-group">
+            <label>قیمت</label>
+            <input type="number" id="edit-price" min="0" step="any">
+          </div>
+          <div class="form-group">
+            <label>کارمزد</label>
+            <input type="number" id="edit-commission" min="0" step="any">
+          </div>
+          <div class="form-group">
+            <label>مبلغ (دریافت/پرداخت)</label>
+            <input type="number" id="edit-amount" min="0" step="any">
+          </div>
+          <div class="form-group">
+            <label>تاریخ</label>
+            <input type="text" id="edit-date" data-jdp autocomplete="off" required>
+          </div>
+          <div class="form-group">
+            <label>یادداشت</label>
+            <input type="text" id="edit-note">
+          </div>
+        </div>
+        <div class="btn-group mt-2">
+          <button type="submit" class="btn btn-primary">ذخیره تغییرات</button>
+          <button type="button" class="btn btn-secondary" onclick="closeEditTx()">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Toast container -->
   <div id="toast-container" class="toast-container"></div>

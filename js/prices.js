@@ -53,6 +53,17 @@ function extractPriceFields(item) {
   return candidates[0];
 }
 
+function numField(item, ...keys) {
+  for (const k of keys) {
+    if (item[k] == null || item[k] === '') continue;
+    let n = item[k];
+    if (typeof n === 'string') n = n.replace(/,/g, '').replace(/٬/g, '').trim();
+    n = Number(n);
+    if (isFinite(n)) return n;
+  }
+  return null;
+}
+
 function buildBrsPriceIndex(items) {
   const exact = new Map();
   const byBase = new Map();
@@ -62,7 +73,22 @@ function buildBrsPriceIndex(items) {
     if (!l18) continue;
     const extracted = extractPriceFields(item);
     if (!extracted || extracted.price > 50_000_000) continue;
-    const entry = { price: extracted.price, field: extracted.field, l18 };
+    const close = numField(item, 'pc', 'PC', 'close', 'Close');
+    // plp = % change last, pcp = % change close (tsetmc naming)
+    const lastPct = numField(item, 'plp', 'PLP');
+    const closePct = numField(item, 'pcp', 'PCP');
+    const lastChg = numField(item, 'plc', 'PLC');
+    const closeChg = numField(item, 'pcc', 'PCC');
+    const entry = {
+      price: extracted.price,
+      field: extracted.field,
+      l18,
+      close: close != null && close > 0 ? close : null,
+      lastPct,
+      closePct,
+      lastChg,
+      closeChg
+    };
     exact.set(l18, entry);
     const b = baseSym(l18);
     if (!byBase.has(b)) byBase.set(b, []);
@@ -115,6 +141,11 @@ async function applyBrsApiPayload(json, symbols = []) {
     pricesOut[sym] = hit.price;
     await setPriceCache(sym, {
       price: hit.price,
+      close: hit.close,
+      lastPct: hit.lastPct,
+      closePct: hit.closePct,
+      lastChg: hit.lastChg,
+      closeChg: hit.closeChg,
       source: 'brsapi',
       field: hit.field,
       matchedAs: hit.l18

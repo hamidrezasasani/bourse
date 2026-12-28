@@ -675,3 +675,24 @@ input[data-jdp] {
 .bulk-bar.show {
   display: flex;
 }
+
+.modal.hidden { display: none !important; }
+.col-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+}
+.col-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--bg-secondary);
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
