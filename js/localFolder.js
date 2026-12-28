@@ -84,7 +84,7 @@ async function ensurePermission(handle, mode = 'readwrite') {
  */
 async function pickDataFolder() {
   if (!supportsFolderAPI()) {
-    throw new Error('مرورگر شما انتخاب پوشه را پشتیبانی نمی‌کند. از Chrome یا Edge در کامپیوتر استفاده کنید، یا از پشتیبان JSON استفاده کنید.');
+    throw new Error('این مرورگر «انتخاب پوشه» ندارد. از دکمه «ذخیره روی دستگاه (فایل)» استفاده کنید — روی گوشی و همه مرورگرها کار می‌کند.');
   }
   const handle = await window.showDirectoryPicker({
     id: 'bourse-portfolio-data',

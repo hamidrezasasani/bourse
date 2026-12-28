@@ -312,15 +312,25 @@
         <div class="card-title">پوشه ذخیره روی دستگاه (پیشنهادی)</div>
         <p class="text-sm text-muted mb-2">
           مرورگر حافظه جداگانه‌ای برای هر آدرس دارد؛ اگر آدرس عوض شود اطلاعات خالی دیده می‌شود.
-          با وصل کردن یک پوشه روی کامپیوتر، فایل <strong>bourse-data.json</strong> خودکار آنجا نوشته می‌شود
+          بهترین روش برای همه دستگاه‌ها: «ذخیره روی دستگاه» که فایل کامل را می‌سازد. روی Chrome دسکتاپ می‌توانید پوشه هم وصل کنید تا ذخیره خودکار شود
           و با باز شدن برنامه از همان پوشه بازیابی می‌گردد.
           <br>در Chrome یا Edge دسکتاپ کار می‌کند. در گوشی از «پشتیبان JSON» استفاده کنید.
         </p>
         <div class="btn-group">
-          <button type="button" class="btn btn-primary" onclick="connectDataFolder()">انتخاب / وصل پوشه داده</button>
-          <button type="button" class="btn btn-secondary" onclick="forceSaveToFolder()">ذخیره فوری در پوشه</button>
-          <button type="button" class="btn btn-secondary" onclick="forceLoadFromFolder()">بارگذاری از پوشه</button>
-          <button type="button" class="btn btn-danger" onclick="disconnectDataFolder()">قطع اتصال پوشه</button>
+          <button type="button" class="btn btn-primary" onclick="saveDataToDeviceFile()">ذخیره روی دستگاه (فایل)</button>
+          <label class="btn btn-secondary" style="cursor:pointer;margin:0">
+            بارگذاری از فایل دستگاه
+            <input type="file" id="input-device-data-file" accept=".json,application/json" hidden>
+          </label>
+        </div>
+        <p class="text-sm text-muted mt-2 mb-2">
+          روی <strong>همه مرورگرها و گوشی</strong> کار می‌کند. فایل <code>bourse-data.json</code> دانلود می‌شود؛ بعداً همان را بارگذاری کنید.
+        </p>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary" onclick="connectDataFolder()">وصل پوشه (فقط Chrome/Edge دسکتاپ)</button>
+          <button type="button" class="btn btn-secondary" onclick="forceSaveToFolder()">ذخیره در پوشه</button>
+          <button type="button" class="btn btn-secondary" onclick="forceLoadFromFolder()">از پوشه بخوان</button>
+          <button type="button" class="btn btn-danger" onclick="disconnectDataFolder()">قطع پوشه</button>
         </div>
         <p id="folder-status" class="text-sm text-muted mt-2"></p>
       </div>

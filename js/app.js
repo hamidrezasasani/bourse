@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBrokerImport();
   setupPortfolioImport();
   setupBulkChecks();
+  setupDeviceFileInput();
   // default BrsApi key (user-provided) if not set
   (async () => {
     const existing = await getSetting('brsApiKey', '');
@@ -410,7 +411,7 @@ async function renderPrices() {
   for (const s of symbols) {
     const meta = await getPriceMeta(s);
     const price = meta ? meta.price : (currentPrices[s] ?? null);
-    const source = meta ? (meta.source || '—') : '—';
+    const source = meta ? ((meta.source || '—') + (meta.matchedAs && meta.matchedAs !== s ? ' (' + meta.matchedAs + ')' : '')) : '—';
     const sourceLabel = {
       'nerkhy': 'نرخی',
       'manual': 'دستی',
@@ -1450,17 +1451,23 @@ async function applyPastedBrsApi() {
       ? summary.positions.filter(p => p.quantity > 0).map(p => p.symbol)
       : [...new Set(transactions.map(t => t.symbol).filter(s => s && s !== '-'))];
     const result = await applyBrsApiPayload(json, symbols.length ? symbols : []);
-    // if no portfolio symbols, update all from feed into cache for known symbols only
     if (!symbols.length && result.totalInFeed) {
-      status.textContent = `فید شامل ${result.totalInFeed} نماد بود. ابتدا تراکنش یا پرتفوی وارد کنید تا قیمت نمادهای شما اعمال شود.`;
+      status.textContent = `فید شامل ${result.totalInFeed} نماد بود. ابتدا تراکنش یا پرتفوی وارد کنید.`;
       showToast(status.textContent, 'error');
       return;
     }
     await refreshData();
     renderPrices();
     renderDashboard();
-    status.textContent = `${result.updated} نماد به‌روز شد (از ${result.totalInFeed} نماد داخل فید)`;
-    showToast(status.textContent, result.updated ? 'success' : 'error');
+    let msg = `${result.updated} نماد به‌روز شد (فید: ${result.totalInFeed})`;
+    if (result.missed && result.missed.length) {
+      msg += ` — پیدا نشد: ${result.missed.join('، ')}`;
+    }
+    status.textContent = msg;
+    if (result.details && result.details.length) {
+      console.log('BrsApi match details:', result.details);
+    }
+    showToast(msg, result.updated ? 'success' : 'error');
     if (ta) ta.value = '';
   } catch (e) {
     console.error(e);
@@ -1477,6 +1484,74 @@ async function updateBrsApiOpenLink() {
 }
 
 window.applyPastedBrsApi = applyPastedBrsApi;
+
+
+
+async function saveDataToDeviceFile() {
+  try {
+    const data = await exportAllData();
+    data.savedFrom = location.origin + location.pathname;
+    data.savedAt = new Date().toISOString();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const name = 'bourse-data.json';
+    // Prefer File System Access save picker when available (Chrome)
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        showToast('فایل روی دستگاه ذخیره شد', 'success');
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        // fall through to download
+      }
+    }
+    downloadBlob(blob, name);
+    showToast('فایل bourse-data.json دانلود شد — آن را در پوشه امن نگه دارید', 'success');
+  } catch (e) {
+    showToast('خطا در ذخیره: ' + (e.message || ''), 'error');
+  }
+}
+
+async function loadDataFromDeviceFile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (!confirm('همه اطلاعات فعلی پاک و با این فایل جایگزین می‌شود. ادامه؟')) {
+    e.target.value = '';
+    return;
+  }
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data.transactions || !Array.isArray(data.transactions)) {
+      throw new Error('فرمت نامعتبر');
+    }
+    await importAllData(data);
+    await refreshData();
+    updateSymbolList();
+    renderDashboard();
+    renderTransactions();
+    renderPrices();
+    renderSettings();
+    showToast(`بارگذاری شد: ${data.transactions.length} تراکنش، ${(data.prices||[]).length} قیمت`, 'success');
+  } catch (err) {
+    console.error(err);
+    showToast('خواندن فایل ممکن نشد. فقط bourse-data.json همین برنامه را انتخاب کنید.', 'error');
+  }
+  e.target.value = '';
+}
+
+function setupDeviceFileInput() {
+  const input = document.getElementById('input-device-data-file');
+  if (input) input.addEventListener('change', loadDataFromDeviceFile);
+}
+
+window.saveDataToDeviceFile = saveDataToDeviceFile;
 
 window.connectDataFolder = connectDataFolder;
 window.forceSaveToFolder = forceSaveToFolder;
