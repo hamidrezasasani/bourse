@@ -174,7 +174,7 @@ async function exportAllData() {
   const prices = await getAllPriceCache();
   const settings = {};
   const keys = [
-    'commissionBuy', 'commissionSell', 'brsApiKey', 'nerkhyApiKey',
+    'commissionBuy', 'commissionSell', 'brsApiKey', 'nerkhyApiKey', 'priceProxyUrl',
     'backupDriveUrl', 'theme'
   ];
   for (const key of keys) {

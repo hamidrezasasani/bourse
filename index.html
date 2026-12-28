@@ -287,7 +287,54 @@
         </div>
       </div>
 
+      
       <div class="card">
+        <div class="card-title">پروکسی قیمت آنلاین (اختیاری)</div>
+        <p class="text-sm text-muted mb-2">
+          برای به‌روزرسانی خودکار بدون کپی‌پیست: برنامه چند پروکسی عمومی را امتحان می‌کند.
+          اگر کافی نبود، با Cloudflare Worker رایگان یک پروکسی بسازید و آدرسش را اینجا بگذارید.
+        </p>
+        <div class="form-group mb-2">
+          <label>آدرس پروکسی</label>
+          <input type="text" id="setting-price-proxy" placeholder="https://bourse-proxy.xxx.workers.dev" dir="ltr" style="text-align:left">
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary" onclick="savePriceProxy()">ذخیره پروکسی</button>
+        </div>
+        <details class="mt-2">
+          <summary class="text-sm" style="cursor:pointer">راهنمای ساخت پروکسی رایگان (حدود ۲ دقیقه)</summary>
+          <ol class="text-sm text-muted" style="padding-right:1.2rem">
+            <li>برو به dash.cloudflare.com و حساب رایگان بساز</li>
+            <li>Workers &amp; Pages → Create → Create Worker</li>
+            <li>کد پیش‌فرض را پاک کن و کد زیر را بگذار، بعد Deploy</li>
+            <li>آدرس Worker را کپی کن و در فیلد بالا ذخیره کن</li>
+          </ol>
+          <pre dir="ltr" style="text-align:left;font-size:0.7rem;overflow:auto;background:var(--bg-secondary);padding:8px;border-radius:8px">export default {
+  async fetch(request) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "*"
+      }});
+    }
+    const target = new URL(request.url).searchParams.get("url");
+    if (!target) return new Response("missing url", { status: 400 });
+    const r = await fetch(target);
+    const body = await r.arrayBuffer();
+    return new Response(body, {
+      status: r.status,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": r.headers.get("Content-Type") || "application/json"
+      }
+    });
+  }
+}</pre>
+        </details>
+      </div>
+
+<div class="card">
         <div class="card-title">نرخ کارمزد (درصد)</div>
         <p class="text-sm text-muted mb-2">
           نرخ‌های پیش‌فرض مطابق مصوبه سازمان بورس است و برای همه کارگزاری‌ها از جمله تدبیرگران فردا یکسان است.

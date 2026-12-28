@@ -487,6 +487,8 @@ async function renderSettings() {
   const apiKey = await getSetting('brsApiKey', '');
   const apiInput = document.getElementById('setting-brs-api-key');
   if (apiInput) apiInput.value = apiKey || '';
+  const proxyInput = document.getElementById('setting-price-proxy');
+  if (proxyInput) proxyInput.value = (await getSetting('priceProxyUrl', '')) || '';
 
   // Load saved Drive backup URL
   const savedUrl = await getSetting('backupDriveUrl', '');
@@ -495,6 +497,13 @@ async function renderSettings() {
     urlInput.value = savedUrl || '';
   }
   updateBackupUrlStatus(savedUrl);
+}
+
+async function savePriceProxy() {
+  const el = document.getElementById('setting-price-proxy');
+  const v = el ? el.value.trim() : '';
+  await setSetting('priceProxyUrl', v);
+  showToast(v ? 'پروکسی ذخیره شد' : 'پروکسی پاک شد', 'success');
 }
 
 async function saveApiKey() {
@@ -1558,6 +1567,7 @@ window.forceSaveToFolder = forceSaveToFolder;
 window.forceLoadFromFolder = forceLoadFromFolder;
 window.disconnectDataFolder = disconnectDataFolder;
 
+window.savePriceProxy = savePriceProxy;
 window.deleteTx = deleteTx;
 window.deleteSelectedTx = deleteSelectedTx;
 window.deleteAllTx = deleteAllTx;
