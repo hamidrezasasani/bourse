@@ -30,6 +30,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await loadSettings();
   await refreshData();
+
+  // Local folder: reconnect and restore if browser storage is empty
+  if (typeof syncFromFolderOnStartup === 'function') {
+    try {
+      const folderResult = await syncFromFolderOnStartup();
+      if (folderResult && folderResult.action === 'restored') {
+        await refreshData();
+        updateSymbolList();
+        renderDashboard();
+        renderTransactions();
+        renderPrices();
+        showToast('اطلاعات از پوشه محلی بازیابی شد (' + folderResult.count + ' تراکنش)', 'success');
+      } else if (folderResult && folderResult.connected) {
+        updateFolderStatusUI();
+      }
+    } catch (e) { console.warn('folder sync', e); }
+  }
+  updateFolderStatusUI && updateFolderStatusUI();
+
   updateSymbolList();
   initJalaliDatepicker();
   showSection('dashboard');
@@ -140,6 +159,7 @@ function showSection(name) {
   if (name === 'reports') renderReports();
   if (name === 'prices') renderPrices(); // async ok
   if (name === 'settings') renderSettings();
+  if (name === 'prices') updateBrsApiOpenLink();
 }
 
 // ===================== Data =====================
@@ -149,10 +169,13 @@ async function loadSettings() {
 }
 
 async function refreshData() {
+  // note: body continues below
   transactions = await getAllTransactions();
   const symbols = [...new Set(transactions.map(t => t.symbol))];
   currentPrices = await getPrices(symbols);
   summary = calculateSummary(transactions, currentPrices, commissionBuy, commissionSell);
+
+  if (typeof scheduleFolderAutoSave === "function") scheduleFolderAutoSave();
 }
 
 // ===================== Dashboard =====================
@@ -1347,6 +1370,119 @@ function parseHoldingsFile(rows) {
 }
 
 // Expose some functions to global for onclick handlers
+
+
+// ===================== Local data folder =====================
+async function connectDataFolder() {
+  try {
+    const name = await pickDataFolder();
+    updateFolderStatusUI();
+    showToast('پوشه «' + name + '» وصل شد. از این به بعد ذخیره خودکار است.', 'success');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    showToast(e.message || 'انتخاب پوشه ممکن نشد', 'error');
+  }
+}
+
+async function forceSaveToFolder() {
+  if (!dirHandle) {
+    showToast('ابتدا پوشه را وصل کنید', 'error');
+    return;
+  }
+  try {
+    const ok = await writeDataFile();
+    showToast(ok ? 'در پوشه ذخیره شد' : 'ذخیره نشد — مجوز پوشه را بررسی کنید', ok ? 'success' : 'error');
+    updateFolderStatusUI();
+  } catch (e) {
+    showToast('خطا در ذخیره: ' + (e.message || ''), 'error');
+  }
+}
+
+async function forceLoadFromFolder() {
+  if (!dirHandle) {
+    try {
+      await reconnectDataFolder();
+    } catch (_) {}
+  }
+  if (!dirHandle) {
+    showToast('ابتدا پوشه را وصل کنید', 'error');
+    return;
+  }
+  if (!confirm('اطلاعات فعلی برنامه با فایل داخل پوشه جایگزین شود؟')) return;
+  try {
+    const data = await readDataFile();
+    if (!data || !Array.isArray(data.transactions)) {
+      showToast('فایل bourse-data.json در پوشه پیدا نشد یا خالی است', 'error');
+      return;
+    }
+    await importAllData(data);
+    await refreshData();
+    updateSymbolList();
+    renderDashboard();
+    renderTransactions();
+    renderPrices();
+    renderSettings();
+    showToast('از پوشه بارگذاری شد: ' + data.transactions.length + ' تراکنش', 'success');
+  } catch (e) {
+    showToast('خطا در بارگذاری: ' + (e.message || ''), 'error');
+  }
+}
+
+async function disconnectDataFolder() {
+  await clearDirHandle();
+  updateFolderStatusUI();
+  showToast('اتصال پوشه قطع شد', 'success');
+}
+
+
+
+async function applyPastedBrsApi() {
+  const ta = document.getElementById('brsapi-json-paste');
+  const status = document.getElementById('brsapi-paste-status');
+  const raw = (ta && ta.value || '').trim();
+  if (!raw) {
+    showToast('ابتدا JSON را بچسبانید', 'error');
+    return;
+  }
+  try {
+    const json = JSON.parse(raw);
+    const symbols = summary && summary.positions
+      ? summary.positions.filter(p => p.quantity > 0).map(p => p.symbol)
+      : [...new Set(transactions.map(t => t.symbol).filter(s => s && s !== '-'))];
+    const result = await applyBrsApiPayload(json, symbols.length ? symbols : []);
+    // if no portfolio symbols, update all from feed into cache for known symbols only
+    if (!symbols.length && result.totalInFeed) {
+      status.textContent = `فید شامل ${result.totalInFeed} نماد بود. ابتدا تراکنش یا پرتفوی وارد کنید تا قیمت نمادهای شما اعمال شود.`;
+      showToast(status.textContent, 'error');
+      return;
+    }
+    await refreshData();
+    renderPrices();
+    renderDashboard();
+    status.textContent = `${result.updated} نماد به‌روز شد (از ${result.totalInFeed} نماد داخل فید)`;
+    showToast(status.textContent, result.updated ? 'success' : 'error');
+    if (ta) ta.value = '';
+  } catch (e) {
+    console.error(e);
+    status.textContent = 'JSON نامعتبر است';
+    showToast('متن باید JSON معتبر باشد (همان خروجی صفحهٔ API)', 'error');
+  }
+}
+
+async function updateBrsApiOpenLink() {
+  const a = document.getElementById('brsapi-open-link');
+  if (!a) return;
+  const key = (await getSetting('brsApiKey', '')) || 'FreeSV0E1LSgB9RDjuf0QorSLViX8pPG';
+  a.href = `https://Api.BrsApi.ir/Tsetmc/AllSymbols.php?key=${encodeURIComponent(key)}&type=1`;
+}
+
+window.applyPastedBrsApi = applyPastedBrsApi;
+
+window.connectDataFolder = connectDataFolder;
+window.forceSaveToFolder = forceSaveToFolder;
+window.forceLoadFromFolder = forceLoadFromFolder;
+window.disconnectDataFolder = disconnectDataFolder;
+
 window.deleteTx = deleteTx;
 window.deleteSelectedTx = deleteSelectedTx;
 window.deleteAllTx = deleteAllTx;

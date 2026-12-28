@@ -220,6 +220,29 @@
 
     <!-- ========== PRICES ========== -->
     <section id="section-prices" class="section">
+
+      <div class="card">
+        <div class="card-title">ورود قیمت از BrsApi (روش مطمئن)</div>
+        <p class="text-sm text-muted mb-2">
+          سایت BrsApi برای برنامهٔ سرور (PHP) ساخته شده و مرورگر اغلب آن را مسدود می‌کند.
+          روش جایگزین:
+          <br>۱) لینک زیر را در تب جدید باز کنید
+          <br>۲) تمام متن JSON را کپی کنید (Ctrl+A سپس Ctrl+C)
+          <br>۳) اینجا بچسبانید و «اعمال قیمت‌ها» را بزنید
+        </p>
+        <p class="text-sm mb-2" dir="ltr" style="text-align:left;word-break:break-all">
+          <a id="brsapi-open-link" href="https://Api.BrsApi.ir/Tsetmc/AllSymbols.php?key=FreeSV0E1LSgB9RDjuf0QorSLViX8pPG&type=1" target="_blank" rel="noopener" style="color:var(--accent)">باز کردن AllSymbols در تب جدید</a>
+        </p>
+        <div class="form-group">
+          <label>چسباندن پاسخ JSON</label>
+          <textarea id="brsapi-json-paste" rows="5" placeholder='[{"l18":"شپنا","pl":15130,...}, ...]' dir="ltr" style="text-align:left;font-family:monospace;font-size:0.8rem"></textarea>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary" onclick="applyPastedBrsApi()">اعمال قیمت‌ها</button>
+        </div>
+        <p id="brsapi-paste-status" class="text-sm text-muted mt-2"></p>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <span>قیمت نمادها</span>
@@ -284,7 +307,25 @@
         </div>
       </div>
 
+      
       <div class="card">
+        <div class="card-title">پوشه ذخیره روی دستگاه (پیشنهادی)</div>
+        <p class="text-sm text-muted mb-2">
+          مرورگر حافظه جداگانه‌ای برای هر آدرس دارد؛ اگر آدرس عوض شود اطلاعات خالی دیده می‌شود.
+          با وصل کردن یک پوشه روی کامپیوتر، فایل <strong>bourse-data.json</strong> خودکار آنجا نوشته می‌شود
+          و با باز شدن برنامه از همان پوشه بازیابی می‌گردد.
+          <br>در Chrome یا Edge دسکتاپ کار می‌کند. در گوشی از «پشتیبان JSON» استفاده کنید.
+        </p>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary" onclick="connectDataFolder()">انتخاب / وصل پوشه داده</button>
+          <button type="button" class="btn btn-secondary" onclick="forceSaveToFolder()">ذخیره فوری در پوشه</button>
+          <button type="button" class="btn btn-secondary" onclick="forceLoadFromFolder()">بارگذاری از پوشه</button>
+          <button type="button" class="btn btn-danger" onclick="disconnectDataFolder()">قطع اتصال پوشه</button>
+        </div>
+        <p id="folder-status" class="text-sm text-muted mt-2"></p>
+      </div>
+
+<div class="card">
         <div class="card-title">ورود از گزارش کارگزاری (اکسل)</div>
         <p class="text-sm text-muted mb-2">
           دو نوع فایل پشتیبانی می‌شود:<br>
@@ -364,7 +405,7 @@
         <p class="text-sm text-muted">
           نسخه ۱.۲ — Local-First PWA<br>
           داده‌ها فقط روی دستگاه شما ذخیره می‌شود (IndexedDB).<br>
-          کاملاً آفلاین کار می‌کند. قیمت لحظه‌ای با کلید BrsApi.<br>
+          داده‌ها در مرورگر + پوشه محلی (در صورت وصل بودن) ذخیره می‌شوند. کاملاً آفلاین کار می‌کند. قیمت لحظه‌ای با کلید BrsApi.<br>
           ورود از گزارش گردش حساب کارگزاری پشتیبانی می‌شود.<br>
           کارمزد پیش‌فرض: خرید ۰٫۳۷۱۲٪ | فروش ۰٫۸۸٪
         </p>
@@ -390,6 +431,7 @@
   <script src="js/db.js"></script>
   <script src="js/calculations.js"></script>
   <script src="js/prices.js"></script>
+  <script src="js/localFolder.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

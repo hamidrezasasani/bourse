@@ -247,6 +247,59 @@ async function fetchLivePrices(symbols = []) {
   };
 }
 
+
+
+/**
+ * Apply raw BrsApi / AllSymbols JSON (from paste or fetch)
+ * Returns { updated: number, map: Map }
+ */
+async function applyBrsApiPayload(json, symbols = []) {
+  let items = Array.isArray(json) ? json : (json.data || json.result || json.symbols || []);
+  if (!Array.isArray(items) && json && typeof json === 'object') {
+    // single object or keyed
+    if (json.l18 || json.L18) items = [json];
+    else items = Object.values(json).filter(x => x && typeof x === 'object');
+  }
+  if (!Array.isArray(items)) items = [];
+
+  const map = new Map();
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const sym = normSym(item.l18 || item.L18 || item.symbol || item.name || '');
+    if (!sym) continue;
+    const price = Number(
+      item.pl ?? item.PL ?? item.last ?? item.pc ?? item.PC ?? item.close ?? item.price ?? 0
+    );
+    if (price > 0) {
+      map.set(sym, price);
+      if (/\d$/.test(sym)) map.set(sym.replace(/\d+$/, ''), price);
+    }
+  }
+
+  const target = symbols.length ? symbols : [...map.keys()];
+  let updated = 0;
+  const pricesOut = {};
+  for (const sym of target) {
+    let found = null;
+    for (const k of symbolKeys(sym)) {
+      if (map.has(k)) { found = map.get(k); break; }
+    }
+    if (found == null) {
+      for (const [mk, mv] of map.entries()) {
+        if (symbolKeys(sym).some(sk => mk === sk || mk.startsWith(sk) || sk.startsWith(mk))) {
+          found = mv; break;
+        }
+      }
+    }
+    if (found != null) {
+      pricesOut[sym] = found;
+      await setPriceCache(sym, { price: found, source: 'brsapi' });
+      updated++;
+    }
+  }
+  return { updated, prices: pricesOut, totalInFeed: map.size };
+}
+
 async function setManualPrice(symbol, price) {
   await setPriceCache(symbol.trim(), { price: Number(price), source: 'manual' });
   return true;

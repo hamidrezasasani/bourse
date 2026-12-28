@@ -1,12 +1,13 @@
-const CACHE_NAME = 'bourse-portfolio-v1';
+const CACHE_NAME = 'bourse-portfolio-v2';
 const ASSETS = [
   './',
   './index.html',
   './css/style.css',
-  './js/app.js',
   './js/db.js',
   './js/calculations.js',
   './js/prices.js',
+  './js/localFolder.js',
+  './js/app.js',
   './manifest.json'
 ];
 
