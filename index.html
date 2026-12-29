@@ -1,3 +1,757 @@
+ Gemini
+گپ جدید
+کتابخانه
+زمان‌بندی‌شده
+سفارشی‌سازی
+بیشتر
+دفترچه جدید
+بهبود برنامه بورس
+تبریک سالگرد ازدواج و قدردانی از همسر
+تصویرسازی برای شعر نزار قبانی
+فعالیت
+Milan, Italy از نشانی IP شما
+مکالمه با Gemini
+
+یک برنامه مدیریت بورس دارم که فایل زیپ کل برنامه را ارسال می کنم می خوام چندتا تغییر در ظاهر برنامه بدی
+
+1- نمایش ستونها یک + کنارش باشه هر وقت زدم گزینه هاشو نشون بده در حالت عادی نشان داده نشود
+
+2- اطلاعات هر نماد در دو خط باشد یکسری اطلاعات که کمتر لازمه با زدن + کنار نماد در زیر نماد نمایش داده شود مثل تعداد- قیمت میانگین - سود تحققق یافته و نیافته
+
+3- در داشبورد وقتی روی نماد کلیک شد بره صفحه تراکنشها لیست تراکنشهای مربوط به این نماد را نمایش بده و همچنین سوابق خرید و فروش سود و زیان و...
+
+4- ضمنا نمادهایی هم که قبلا موجودی داشتن و فروخته شدن برای ثبت در سوابق باید باشند بهتره یک تیک نمایش بدون مانده هم باشه
+
+متأسفانه در این محیط فقط فهرست و حجم فایل‌های داخل bourse.zip در دسترس است (از جمله index.html، css/style.css، js/app.js و js/calculations.js) و محتوای متنی خود فایل‌ها به من منتقل نشده است؛ بنابراین نمی‌توانم فایل زیپ ویرایش‌شده را مستقیماً بسازم یا تحویل دهم.
+
+اما برای اینکه بتوانید هر ۴ تغییر را سریع و تمیز روی پروژه پیاده کنید، ساختار پیشنهادی و کدهای آماده هر بخش را در ادامه آورده‌ام:
+۱. دکمه + برای نمایش ستون‌ها (حالت جمع‌شده به‌صورت پیش‌فرض)
+
+    در نوار بالای جدول، به‌جای نمایش مستقیم چک‌باکس‌ها، یک دکمه + قرار دهید و پنل گزینه‌ها را به‌صورت پیش‌فرض مخفی (hidden یا display: none) نگه دارید.
+
+    وضعیت باز/بسته بودن را در localStorage یا state صفحه نگه دارید تا با کلیک روی + باز و با کلیک مجدد بسته شود.
+
+HTML
+
+<div class="column-picker-wrap">
+  <button type="button" id="toggleColumnsBtn" class="btn-icon" aria-expanded="false">+</button>
+  <div id="columnOptionsPanel" class="column-options-panel hidden">
+    <!-- چک‌باکس‌های ستون‌ها -->
+  </div>
+</div>
+
+CSS
+
+.hidden { display: none; }
+.column-options-panel {
+  position: absolute;
+  z-index: 20;
+  /* استایل پاپ‌آپ متناسب با تم برنامه */
+}
+
+۲. نمایش دوخطی نماد + ردیف جزئیات بازشونده با +
+
+    در ردیف اصلی هر نماد، اطلاعات کلیدی (نام نماد، ارزش روز، درصد تغییر/سود کل) را در حداکثر دو خط بچینید.
+
+    کنار نام نماد یک دکمه + بگذارید که یک ردیف زیرین (<tr class="symbol-details-row">) را باز و بسته کند و موارد کم‌استفاده‌تر را نمایش دهد:
+
+        تعداد
+
+        قیمت میانگین
+
+        سود تحقق‌یافته
+
+        سود تحقق‌نیافته
+
+JavaScript
+
+// نمونه‌ای از مدیریت باز/بسته شدن جزئیات هر نماد بر اساس شناسه نماد
+const expandedSymbols = new Set();
+
+function toggleSymbolDetails(symbolCode) {
+  if (expandedSymbols.has(symbolCode)) {
+    expandedSymbols.delete(symbolCode);
+  } else {
+    expandedSymbols.add(symbolCode);
+  }
+  renderDashboard();
+}
+
+۳. کلیک روی نماد در داشبورد → انتقال به صفحه تراکنش‌ها با فیلتر نماد
+
+    روی عنوان/لینک نماد click تعریف کنید (و روی دکمه + از event.stopPropagation() استفاده کنید تا باز کردن جزئیات باعث تغییر صفحه نشود).
+
+    در ناوبری به صفحه تراکنش‌ها، پارامتر یا state فیلتر نماد را ست کنید تا هم لیست تراکنش‌ها و هم خلاصه سوابق خرید/فروش و سود و زیان همان نماد نمایش داده شود.
+
+JavaScript
+
+function openSymbolTransactions(symbolCode) {
+  appState.activeTab = 'transactions';
+  appState.transactionSymbolFilter = symbolCode;
+  renderApp();
+}
+
+۴. نگهداری نمادهای فروخته‌شده + چک‌باکس «نمایش بدون مانده»
+
+    در لایه محاسبات (calculations.js / تجمیع پورتفو)، نمادهایی را که quantity === 0 شده‌اند ولی در تاریخچه تراکنش‌ها خرید/فروش داشته‌اند از لیست حذف نکنید؛ فقط پرچم hasZeroBalance: true بدهید.
+
+    یک چک‌باکس با برچسب «نمایش بدون مانده» اضافه کنید:
+
+        وقتی تیک نخورده است: items.filter(item => item.quantity > 0)
+
+        وقتی تیک خورده است: همه نمادهای دارای سابقه (شامل quantity === 0 با سود/زیان تحقق‌یافته و سوابق معامله) نمایش داده شوند.
+
+اگر تکه‌های مربوط به رندر جدول داشبورد، سوییچ صفحات و تابع محاسبه پورتفو را از index.html و js/app.js (و js/calculations.js) اینجا بفرستید، دقیقاً متناسب با نام متغیرها و کلاس‌های خودتان کد جایگزین را می‌نویسم.
+
+حالا که کدهای اصلی در دسترس است، هر ۴ تغییر را دقیقاً بر اساس ساختار فعلی index.html، css/style.css و js/app.js آماده کرده‌ام
+. در calculations.js نیز موقعیت‌های بسته‌شده با سود/زیان تحقق‌یافته از قبل در positions نگهداری می‌شوند (فقط positionCount تعداد موقعیت‌های باز را می‌شمارد)
+.   
+index.html+ ‏3
+۱. تغییرات index.html
+
+در بخش داشبورد (#section-dashboard)، بلوک .col-toggles را با دکمه + و چک‌باکس «نمایش بدون مانده» جایگزین کنید
+:   
+index.html
+HTML
+
+        <div class="col-toggles-bar">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-toggle-col-panel" aria-expanded="false">
+            + نمایش ستون‌ها
+          </button>
+          <label class="zero-balance-toggle">
+            <input type="checkbox" id="chk-show-zero-balance">
+            نمایش بدون مانده
+          </label>
+          <div class="col-toggles hidden" id="dash-col-toggles"></div>
+        </div>
+
+در بخش تراکنش‌ها (#section-transactions)، درست بالای کارت «تاریخچه تراکنش‌ها» یک باکس خلاصه نماد (برای وقتی که از داشبورد روی نماد کلیک می‌شود) اضافه کنید
+:   
+index.html
+HTML
+
+      <div id="tx-symbol-summary" class="card hidden"></div>
+
+۲. تغییرات css/style.css
+
+این استایل‌ها را به انتهای css/style.css اضافه کنید
+:   
+style.css
+CSS
+
+.col-toggles-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.col-toggles-bar .col-toggles {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  margin-bottom: 0;
+  max-width: min(520px, 92vw);
+}
+
+.col-toggles.hidden,
+.card.hidden {
+  display: none !important;
+}
+
+.zero-balance-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.sym-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sym-expand-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sym-link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  text-align: right;
+  padding: 0;
+}
+
+.sym-link:hover {
+  text-decoration: underline;
+}
+
+.sym-sub {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.sym-details-row td {
+  background: var(--bg-secondary) !important;
+  padding: 10px 14px;
+}
+
+.sym-details-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.84rem;
+}
+
+.badge-closed {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.symbol-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+۳. تغییرات js/app.js
+الف) State جدید در بالای js/app.js
+JavaScript
+
+let expandedSymbols = new Set();
+let showZeroBalance = false;
+let txSymbolFilter = null;
+
+ب) مدیریت دکمه + ستون‌ها و چک‌باکس «نمایش بدون مانده»
+
+setupDashColToggles و renderPositionsTable را با نسخه‌های زیر جایگزین کنید
+:   
+app.js
+JavaScript
+
+function setupDashColToggles() {
+  const btn = document.getElementById('btn-toggle-col-panel');
+  const box = document.getElementById('dash-col-toggles');
+  const zeroChk = document.getElementById('chk-show-zero-balance');
+
+  if (btn && !btn.dataset.ready) {
+    btn.dataset.ready = '1';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = box.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', String(!isHidden));
+    });
+    document.addEventListener('click', (e) => {
+      if (box && btn && !box.contains(e.target) && !btn.contains(e.target)) {
+        box.classList.add('hidden');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  if (zeroChk && !zeroChk.dataset.ready) {
+    zeroChk.dataset.ready = '1';
+    zeroChk.checked = showZeroBalance;
+    zeroChk.addEventListener('change', async () => {
+      showZeroBalance = zeroChk.checked;
+      await setSetting('dashShowZeroBalance', showZeroBalance);
+      renderPositionsTable();
+    });
+  }
+
+  if (!box || box.dataset.ready) return;
+  box.dataset.ready = '1';
+  box.innerHTML = '';
+  for (const c of DASH_COLS) {
+    if (c.always) continue;
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !dashColVisible || dashColVisible[c.id] !== false;
+    cb.dataset.col = c.id;
+    cb.addEventListener('change', async () => {
+      if (!dashColVisible) await loadDashColPrefs();
+      dashColVisible[c.id] = cb.checked;
+      await saveDashColPrefs();
+      renderPositionsTable();
+    });
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode(' ' + c.label));
+    box.appendChild(lab);
+  }
+}
+
+function toggleSymbolRow(symbol) {
+  if (expandedSymbols.has(symbol)) expandedSymbols.delete(symbol);
+  else expandedSymbols.add(symbol);
+  renderPositionsTable();
+}
+
+async function renderPositionsTable() {
+  if (!dashColVisible) await loadDashColPrefs();
+  showZeroBalance = await getSetting('dashShowZeroBalance', false);
+  setupDashColToggles();
+
+  const zeroChk = document.getElementById('chk-show-zero-balance');
+  if (zeroChk) zeroChk.checked = !!showZeroBalance;
+
+  document.querySelectorAll('#dash-col-toggles input[data-col]').forEach(cb => {
+    cb.checked = !!dashColVisible[cb.dataset.col];
+  });
+
+  const cols = DASH_COLS.filter(c => c.always || dashColVisible[c.id]);
+  const head = document.getElementById('positions-head');
+  const tbody = document.getElementById('positions-body');
+  if (!head || !tbody) return;
+
+  head.innerHTML = cols.map(c => `<th>${c.label}</th>`).join('');
+
+  const allPos = (summary && summary.positions) ? summary.positions : [];
+  const positions = showZeroBalance ? allPos : allPos.filter(p => p.quantity > 0);
+
+  if (!positions.length) {
+    tbody.innerHTML = `<tr><td colspan="${cols.length}" class="empty-state">موقعیتی برای نمایش نیست</td></tr>`;
+    return;
+  }
+
+  const metas = {};
+  for (const p of positions) {
+    metas[p.symbol] = await getPriceMeta(p.symbol);
+  }
+
+  tbody.innerHTML = positions.map(p => {
+    const meta = metas[p.symbol] || {};
+    const last = p.currentPrice != null ? p.currentPrice : meta.price;
+    const close = meta.close != null ? meta.close : null;
+    const isExpanded = expandedSymbols.has(p.symbol);
+    const isClosed = p.quantity <= 0;
+
+    const cells = {
+      symbol: `<td>
+        <div class="sym-cell">
+          <button type="button" class="sym-expand-btn" onclick="event.stopPropagation(); toggleSymbolRow('${p.symbol}')" title="جزئیات بیشتر">${isExpanded ? '−' : '+'}</button>
+          <div>
+            <button type="button" class="sym-link" onclick="openSymbolTransactions('${p.symbol}')">${p.symbol}</button>
+            ${isClosed ? '<span class="badge-closed">بدون مانده</span>' : ''}
+            <span class="sym-sub">مانده: ${formatNumber(p.quantity)} | میانگین: ${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</span>
+          </div>
+        </div>
+      </td>`,
+      qty: `<td class="num">${formatNumber(p.quantity)}</td>`,
+      avg: `<td class="num">${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</td>`,
+      last: `<td class="num">${last != null ? formatCurrency(last) : '—'}</td>`,
+      close: `<td class="num">${close != null ? formatCurrency(close) : '—'}</td>`,
+      lastPct: `<td class="num">${fmtPct(meta.lastPct)}</td>`,
+      closePct: `<td class="num">${fmtPct(meta.closePct)}</td>`,
+      bidPrice: `<td class="num">${meta.bidPrice != null ? formatCurrency(meta.bidPrice) : '—'}</td>`,
+      bidQty: `<td class="num">${meta.bidQty != null ? formatNumber(meta.bidQty) : '—'}</td>`,
+      askPrice: `<td class="num">${meta.askPrice != null ? formatCurrency(meta.askPrice) : '—'}</td>`,
+      askQty: `<td class="num">${meta.askQty != null ? formatNumber(meta.askQty) : '—'}</td>`,
+      value: `<td class="num">${p.marketValue != null ? formatCurrency(p.marketValue) : '—'}</td>`,
+      upl: `<td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">${
+        p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'
+      }${p.unrealizedPercent != null ? `<br><small>${formatPercent(p.unrealizedPercent)}</small>` : ''}</td>`,
+      rpl: `<td class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</td>`
+    };
+
+    const mainRow = '<tr>' + cols.map(c => cells[c.id]).join('') + '</tr>';
+    const detailRow = isExpanded ? `
+      <tr class="sym-details-row">
+        <td colspan="${cols.length}">
+          <div class="sym-details-grid">
+            <span><strong>تعداد:</strong> <span class="num">${formatNumber(p.quantity)}</span></span>
+            <span><strong>قیمت میانگین:</strong> <span class="num">${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</span></span>
+            <span><strong>سود/زیان تحقق‌یافته:</strong> <span class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</span></span>
+            <span><strong>سود/زیان تحقق‌نیافته:</strong> <span class="num ${(p.unrealizedPnL || 0) >= 0 ? 'positive' : 'negative'}">${p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'}</span></span>
+          </div>
+        </td>
+      </tr>` : '';
+
+    return mainRow + detailRow;
+  }).join('');
+}
+
+ج) کلیک روی نماد → صفحه تراکنش‌ها با فیلتر و خلاصه سوابق خرید/فروش
+
+این توابع را اضافه و renderTransactions را به‌روز کنید
+:   
+app.js
+JavaScript
+
+function openSymbolTransactions(symbol) {
+  txSymbolFilter = (symbol || '').trim().toUpperCase();
+  showSection('transactions');
+}
+
+function clearSymbolTransactionFilter() {
+  txSymbolFilter = null;
+  renderTransactions();
+}
+
+function renderSymbolTransactionSummary() {
+  const box = document.getElementById('tx-symbol-summary');
+  if (!box) return;
+
+  if (!txSymbolFilter) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  const symTx = transactions.filter(t => (t.symbol || '').toUpperCase() === txSymbolFilter);
+  const buys = symTx.filter(t => t.type === 'buy');
+  const sells = symTx.filter(t => t.type === 'sell');
+  const buyQty = buys.reduce((s, t) => s + (t.quantity || 0), 0);
+  const sellQty = sells.reduce((s, t) => s + (t.quantity || 0), 0);
+  const buyVal = buys.reduce((s, t) => s + (t.quantity || 0) * (t.price || 0), 0);
+  const sellVal = sells.reduce((s, t) => s + (t.quantity || 0) * (t.price || 0), 0);
+
+  const pos = (summary && summary.positions || []).find(p => p.symbol.toUpperCase() === txSymbolFilter) || {};
+  const realized = pos.realizedPnL || 0;
+  const unrealized = pos.unrealizedPnL ?? 0;
+
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="card-title">
+      <span>سوابق نماد: <strong>${txSymbolFilter}</strong></span>
+      <button type="button" class="btn btn-sm btn-secondary" onclick="clearSymbolTransactionFilter()">نمایش همه تراکنش‌ها</button>
+    </div>
+    <div class="symbol-summary-grid">
+      <div class="stat-card"><div class="stat-label">تعداد/ارزش خرید</div><div class="stat-value num">${formatNumber(buyQty)} / ${formatCurrency(buyVal)}</div></div>
+      <div class="stat-card"><div class="stat-label">تعداد/ارزش فروش</div><div class="stat-value num">${formatNumber(sellQty)} / ${formatCurrency(sellVal)}</div></div>
+      <div class="stat-card"><div class="stat-label">سود/زیان تحقق‌یافته</div><div class="stat-value num ${realized >= 0 ? 'positive' : 'negative'}">${formatCurrency(realized)}</div></div>
+      <div class="stat-card"><div class="stat-label">سود/زیان تحقق‌نیافته</div><div class="stat-value num ${unrealized >= 0 ? 'positive' : 'negative'}">${formatCurrency(unrealized)}</div></div>
+    </div>
+  `;
+}
+
+و در ابتدای renderTransactions() فراخوانی renderSymbolTransactionSummary() را بگذارید و sorted را فیلتر کنید:
+JavaScript
+
+renderSymbolTransactionSummary();
+const baseList = txSymbolFilter
+  ? transactions.filter(t => (t.symbol || '').toUpperCase() === txSymbolFilter)
+  : transactions;
+const sorted = [...baseList].sort((a, b) => b.date.localeCompare(a.date) || (b.id || 0) - (a.id || 0));
+
+و در انتهای js/app.js این موارد را به window اضافه کنید:
+JavaScript
+
+window.toggleSymbolRow = toggleSymbolRow;
+window.openSymbolTransactions = openSymbolTransactions;
+window.clearSymbolTransactionFilter = clearSymbolTransactionFilter;
+
+در صورت تمایل، در db.js نیز 'dashShowZeroBalance' را به آرایه keys در exportAllData() اضافه کنید تا در بکاپ JSON حفظ شود
+.   
+db.js
+
+لطفا تغییرات را در فایلهایی که نیاز به تغییر دارند انجام بده کل فایل تغییر یافته اصلاح شده را بفرست من جایگزین کنم
+
+فایل‌های اصلاح‌شده برنامه آماده است و می‌توانید آن‌ها را مستقیماً جایگزین فایل‌های فعلی کنید:
+
+    index.html (مسیر اصلی پروژه)
+    نماد HTML
+    index
+     HTML 
+
+    css/style.css
+    نماد CSS
+    style
+     CSS 
+
+    js/app.js
+    نماد JS
+    app
+     JS 
+
+    js/db.js
+    نماد JS
+    db
+
+    /**
+     * IndexedDB wrapper for local-first storage
+     * Database: BoursePortfolio
+     * Stores: transactions, settings, priceCache
+     */
+
+    const DB_NAME = 'BoursePortfolio';
+    const DB_VERSION = 1;
+
+    let db = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (db) return resolve(db);
+
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = (e) => {
+          const database = e.target.result;
+
+          if (!database.objectStoreNames.contains('transactions')) {
+            const store = database.createObjectStore('transactions', {
+              keyPath: 'id',
+              autoIncrement: true
+            });
+            store.createIndex('symbol', 'symbol', { unique: false });
+            store.createIndex('date', 'date', { unique: false });
+            store.createIndex('type', 'type', { unique: false });
+          }
+
+          if (!database.objectStoreNames.contains('settings')) {
+            database.createObjectStore('settings', { keyPath: 'key' });
+          }
+
+          if (!database.objectStoreNames.contains('priceCache')) {
+            database.createObjectStore('priceCache', { keyPath: 'symbol' });
+          }
+        };
+
+        request.onsuccess = (e) => {
+          db = e.target.result;
+          resolve(db);
+        };
+
+        request.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function getAllTransactions() {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('transactions', 'readonly');
+        const store = tx.objectStore('transactions');
+        const request = store.getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function addTransaction(transaction) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('transactions', 'readwrite');
+        const store = tx.objectStore('transactions');
+        const request = store.add(transaction);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function updateTransaction(transaction) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('transactions', 'readwrite');
+        const store = tx.objectStore('transactions');
+        const request = store.put(transaction);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function deleteTransaction(id) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('transactions', 'readwrite');
+        const store = tx.objectStore('transactions');
+        const request = store.delete(id);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function clearAllTransactions() {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('transactions', 'readwrite');
+        const store = tx.objectStore('transactions');
+        const request = store.clear();
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function getSetting(key, defaultValue = null) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('settings', 'readonly');
+        const store = tx.objectStore('settings');
+        const request = store.get(key);
+        request.onsuccess = () => {
+          resolve(request.result ? request.result.value : defaultValue);
+        };
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function setSetting(key, value) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('settings', 'readwrite');
+        const store = tx.objectStore('settings');
+        const request = store.put({ key, value });
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function getPriceCache(symbol) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('priceCache', 'readonly');
+        const store = tx.objectStore('priceCache');
+        const request = store.get(symbol);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function setPriceCache(symbol, data) {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('priceCache', 'readwrite');
+        const store = tx.objectStore('priceCache');
+        const request = store.put({ symbol, ...data, updatedAt: Date.now() });
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function clearAllPriceCache() {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('priceCache', 'readwrite');
+        const store = tx.objectStore('priceCache');
+        const request = store.clear();
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function getAllPriceCache() {
+      const database = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('priceCache', 'readonly');
+        const store = tx.objectStore('priceCache');
+        const request = store.getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function exportAllData() {
+      const transactions = await getAllTransactions();
+      const prices = await getAllPriceCache();
+      const settings = {};
+      const keys = [
+        'commissionBuy', 'commissionSell', 'brsApiKey', 'nerkhyApiKey', 'priceProxyUrl', 'dashCols', 'dashShowZeroBalance', 'pricesUpdatedAt',
+        'backupDriveUrl', 'theme'
+      ];
+      for (const key of keys) {
+        settings[key] = await getSetting(key);
+      }
+      // Collect unique symbols from transactions + prices
+      const symbols = new Set();
+      for (const t of transactions) {
+        if (t.symbol && t.symbol !== '-') symbols.add(t.symbol);
+      }
+      for (const p of prices) {
+        if (p.symbol) symbols.add(p.symbol);
+      }
+      return {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        transactions,
+        prices,
+        symbols: [...symbols].sort(),
+        settings
+      };
+    }
+
+    /**
+     * Full replace: clears transactions + prices, then loads backup.
+     * Never merges — avoids conflicts.
+     */
+    async function importAllData(data) {
+      if (!data || !Array.isArray(data.transactions)) {
+        throw new Error('فرمت داده نامعتبر است');
+      }
+
+      // Full wipe
+      await clearAllTransactions();
+      await clearAllPriceCache();
+
+      for (const t of data.transactions) {
+        const { id, ...rest } = t;
+        await addTransaction(rest);
+      }
+
+      // Restore prices (v2) or ignore if missing (old backups)
+      if (Array.isArray(data.prices)) {
+        for (const p of data.prices) {
+          if (!p || !p.symbol) continue;
+          const { symbol, ...rest } = p;
+          await setPriceCache(symbol, rest);
+        }
+      }
+
+      if (data.settings) {
+        for (const [key, value] of Object.entries(data.settings)) {
+          if (value !== null && value !== undefined) {
+            await setSetting(key, value);
+          }
+        }
+      }
+    }
+
+خلاصه تغییرات اعمال‌شده
+
+    دکمه + نمایش ستون‌ها: گزینه‌های نمایش ستون‌ها به‌صورت پیش‌فرض مخفی هستند و تنها با کلیک روی دکمه باز و بسته می‌شوند (و با کلیک بیرون از پنل بسته می‌شوند).
+
+    نمایش دوخطی و بازشونده برای هر نماد: زیر نام نماد، مانده و قیمت میانگین به‌صورت خلاصه نمایش داده می‌شود و با زدن دکمه + کنار نماد، ردیف جزئیات (تعداد، قیمت میانگین، سود/زیان تحقق‌یافته و سود/زیان تحقق‌نیافته) باز و بسته می‌شود.
+
+    انتقال به تراکنش‌های نماد: با کلیک روی نام هر نماد در داشبورد، برنامه به بخش تراکنش‌ها می‌رود، خلاصه سوابق خرید، فروش، سود/زیان تحقق‌یافته و تحقق‌نیافته همان نماد را نمایش می‌دهد و جدول را فقط برای آن نماد فیلتر می‌کند (همراه با دکمه «نمایش همه تراکنش‌ها»).
+
+    چک‌باکس «نمایش بدون مانده»: به‌صورت پیش‌فرض فقط موقعیت‌های باز نمایش داده می‌شوند و با تیک زدن این گزینه، نمادهای فروخته‌شده و بدون مانده هم در جدول ظاهر می‌شوند. این تنظیم در db.js به کلیدهای پشتیبان‌گیری JSON نیز اضافه شده است تا در بکاپ حفظ شود.
+
+
+‫Gemini هوشواره است و ممکن است اشتباه کند، ازجمله درباره افراد. حریم خصوصی شما و Geminiدر پنجره جدیدی باز می‌شود
+در کد پردازش و تحلیل شد
+
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -85,8 +839,15 @@
             <span id="price-updated-at" class="text-sm text-muted">زمان قیمت: —</span>
           </span>
         </div>
-        <div class="col-toggles" id="dash-col-toggles">
-          <span class="text-sm text-muted">نمایش ستون‌ها:</span>
+        <div class="col-toggles-bar">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-toggle-col-panel" aria-expanded="false">
+            + نمایش ستون‌ها
+          </button>
+          <label class="zero-balance-toggle">
+            <input type="checkbox" id="chk-show-zero-balance">
+            نمایش بدون مانده
+          </label>
+          <div class="col-toggles hidden" id="dash-col-toggles"></div>
         </div>
         <div class="table-wrapper">
           <table id="positions-table">
@@ -142,6 +903,8 @@
           </div>
         </form>
       </div>
+
+      <div id="tx-symbol-summary" class="card hidden"></div>
 
       <div class="card">
         <div class="card-title">تاریخچه تراکنش‌ها</div>
@@ -550,3 +1313,6 @@
   <script src="js/app.js"></script>
 </body>
 </html>
+
+index.html
+درحال نمایش index.html.
