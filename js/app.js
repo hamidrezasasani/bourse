@@ -292,6 +292,28 @@ function openSymbolTransactions(symbol) {
   renderTransactions();
 }
 
+
+function backToDashboardFromSymbol() {
+  const sym = transactionSymbolFilter;
+  clearTransactionSymbolFilter();
+  showSection('dashboard');
+  renderDashboard();
+  if (sym) {
+    setTimeout(() => {
+      const rows = document.querySelectorAll('#positions-body tr');
+      for (const row of rows) {
+        if (row.textContent && row.textContent.includes(sym)) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          row.style.outline = '2px solid var(--accent)';
+          setTimeout(() => { row.style.outline = ''; }, 2000);
+          break;
+        }
+      }
+    }, 250);
+  }
+}
+window.backToDashboardFromSymbol = backToDashboardFromSymbol;
+
 function clearTransactionSymbolFilter() {
   transactionSymbolFilter = '';
   renderTransactions();
@@ -351,41 +373,96 @@ async function renderPositionsTable() {
 }
 
 // ===================== Transactions =====================
-function setupForms() {
-  // Add transaction form
-  document.getElementById('form-transaction').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const type = form.type.value;
-    const symbol = form.symbol.value.trim();
-    const quantity = Number(form.quantity.value);
-    const price = Number(form.price.value);
-    const date = form.date.value;
-    const note = form.note.value.trim();
+function isCashType(type) {
+  return type === 'deposit' || type === 'withdraw';
+}
 
-    if (!symbol || quantity <= 0 || price <= 0 || !date) {
-      showToast('لطفاً همه فیلدهای ضروری را پر کنید', 'error');
+function toggleTxFormFields() {
+  const type = document.getElementById('select-type').value;
+  const cash = isCashType(type);
+  const show = (id, on) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = on ? '' : 'none';
+  };
+  show('grp-symbol', !cash);
+  show('grp-quantity', !cash);
+  show('grp-price', !cash);
+  show('grp-amount', cash);
+  const sym = document.getElementById('input-symbol');
+  const qty = document.getElementById('input-quantity');
+  const price = document.getElementById('input-price');
+  const amount = document.getElementById('input-amount');
+  if (sym) sym.required = !cash;
+  if (qty) qty.required = !cash;
+  if (price) price.required = !cash;
+  if (amount) amount.required = cash;
+  updateCommissionPreview();
+}
+
+function setupForms() {
+  const form = document.getElementById('form-transaction');
+  const typeEl = document.getElementById('select-type');
+  if (typeEl) typeEl.addEventListener('change', toggleTxFormFields);
+  toggleTxFormFields();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const type = document.getElementById('select-type').value;
+    const date = document.getElementById('input-date').value;
+    const noteEl = document.getElementById('input-note') || form.note;
+    const note = noteEl ? noteEl.value.trim() : '';
+    const cash = isCashType(type);
+
+    if (!date) {
+      showToast('تاریخ را وارد کنید', 'error');
       return;
     }
 
-    const value = quantity * price;
-    const commission = calcCommission(value, type, commissionBuy, commissionSell);
-
-    const transaction = {
-      type,
-      symbol: symbol.toUpperCase(),
-      quantity,
-      price,
-      commission,
-      date,
-      note,
-      createdAt: new Date().toISOString()
-    };
+    let transaction;
+    if (cash) {
+      const amount = Number(document.getElementById('input-amount').value);
+      if (!amount || amount <= 0) {
+        showToast('مبلغ دریافت/پرداخت را وارد کنید', 'error');
+        return;
+      }
+      transaction = {
+        type,
+        symbol: '-',
+        quantity: 0,
+        price: 0,
+        commission: 0,
+        amount,
+        date,
+        note: note || (type === 'deposit' ? 'دریافت' : 'پرداخت'),
+        createdAt: new Date().toISOString()
+      };
+    } else {
+      const symbol = document.getElementById('input-symbol').value.trim();
+      const quantity = Number(document.getElementById('input-quantity').value);
+      const price = Number(document.getElementById('input-price').value);
+      if (!symbol || quantity <= 0 || price <= 0) {
+        showToast('نماد، تعداد و قیمت را کامل وارد کنید', 'error');
+        return;
+      }
+      const value = quantity * price;
+      const commission = calcCommission(value, type, commissionBuy, commissionSell);
+      transaction = {
+        type,
+        symbol,
+        quantity,
+        price,
+        commission,
+        date,
+        note,
+        createdAt: new Date().toISOString()
+      };
+    }
 
     try {
       await addTransaction(transaction);
       form.reset();
       setTodayShamsi();
+      toggleTxFormFields();
       await refreshData();
       updateSymbolList();
       renderTransactions();
@@ -397,22 +474,29 @@ function setupForms() {
     }
   });
 
-  // Default date is set by setTodayShamsi in initJalaliDatepicker
-
-  // Auto calculate commission preview
-  ['input-quantity', 'input-price', 'select-type'].forEach(id => {
-    document.getElementById(id).addEventListener('input', updateCommissionPreview);
+  ['input-quantity', 'input-price', 'select-type', 'input-amount'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', updateCommissionPreview);
   });
 }
 
+
 function updateCommissionPreview() {
-  const type = document.getElementById('select-type').value;
-  const qty = Number(document.getElementById('input-quantity').value) || 0;
-  const price = Number(document.getElementById('input-price').value) || 0;
+  const type = document.getElementById('select-type')?.value;
+  const el = document.getElementById('commission-preview');
+  if (!el) return;
+  if (type === 'deposit' || type === 'withdraw') {
+    const amount = Number(document.getElementById('input-amount')?.value) || 0;
+    el.textContent = amount > 0
+      ? ((type === 'deposit' ? 'ورود پول: ' : 'خروج پول: ') + formatCurrency(amount) + ' ریال')
+      : '';
+    return;
+  }
+  const qty = Number(document.getElementById('input-quantity')?.value) || 0;
+  const price = Number(document.getElementById('input-price')?.value) || 0;
   const value = qty * price;
   const commission = calcCommission(value, type, commissionBuy, commissionSell);
-  document.getElementById('commission-preview').textContent =
-    value > 0 ? `کارمزد تقریبی: ${formatCurrency(commission)} ریال` : '';
+  el.textContent = value > 0 ? `کارمزد تقریبی: ${formatCurrency(commission)} ریال` : '';
 }
 
 function renderTransactions() {
@@ -588,26 +672,35 @@ function renderReports() {
     }).join('');
   }
 
-  // Monthly summary
+  // Monthly cash + trade summary
   const monthly = groupByMonth(transactions);
   const months = Object.keys(monthly).sort().reverse();
   const monthBody = document.getElementById('report-monthly-body');
 
   if (months.length === 0) {
-    monthBody.innerHTML = `<tr><td colspan="4" class="empty-state">داده‌ای وجود ندارد</td></tr>`;
+    monthBody.innerHTML = `<tr><td colspan="7" class="empty-state">داده‌ای وجود ندارد</td></tr>`;
   } else {
     monthBody.innerHTML = months.map(m => {
       const list = monthly[m];
       const buys = list.filter(t => t.type === 'buy');
       const sells = list.filter(t => t.type === 'sell');
-      const buyValue = buys.reduce((s, t) => s + t.quantity * t.price, 0);
-      const sellValue = sells.reduce((s, t) => s + t.quantity * t.price, 0);
+      const deposits = list.filter(t => t.type === 'deposit');
+      const withdraws = list.filter(t => t.type === 'withdraw');
+      const buyValue = buys.reduce((s, t) => s + (t.quantity * t.price) + (t.commission || 0), 0);
+      const sellValue = sells.reduce((s, t) => s + (t.quantity * t.price) - (t.commission || 0), 0);
+      const moneyIn = deposits.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const moneyOut = withdraws.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const netCash = moneyIn - moneyOut;
+      const netTrade = sellValue - buyValue;
       return `
         <tr>
           <td>${m}</td>
-          <td class="num">${buys.length} / ${formatCurrency(buyValue)}</td>
-          <td class="num">${sells.length} / ${formatCurrency(sellValue)}</td>
-          <td class="num">${list.length}</td>
+          <td class="num positive">${formatCurrency(moneyIn)}</td>
+          <td class="num">${formatCurrency(buyValue)}</td>
+          <td class="num">${formatCurrency(sellValue)}</td>
+          <td class="num negative">${formatCurrency(moneyOut)}</td>
+          <td class="num ${netCash >= 0 ? 'positive' : 'negative'}">${formatCurrency(netCash)}</td>
+          <td class="num ${netTrade >= 0 ? 'positive' : 'negative'}">${formatCurrency(netTrade)}</td>
         </tr>
       `;
     }).join('');
@@ -873,10 +966,17 @@ function setupImportExport() {
   document.getElementById('input-import').addEventListener('change', importFile);
 }
 
+function backupFileStamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+    + '_' + p(d.getHours()) + '-' + p(d.getMinutes()) + '-' + p(d.getSeconds());
+}
+
 async function exportJSON() {
   const data = await exportAllData();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  downloadBlob(blob, `bourse-portfolio-${new Date().toISOString().slice(0, 10)}.json`);
+  downloadBlob(blob, `bourse-portfolio-${backupFileStamp()}.json`);
   showToast('فایل JSON دانلود شد', 'success');
 }
 
@@ -966,7 +1066,7 @@ async function exportExcel() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(portfolioRows), 'سبد');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txRows), 'تراکنش‌ها');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(priceRows), 'قیمت‌ها');
-  XLSX.writeFile(wb, `bourse-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  XLSX.writeFile(wb, `bourse-report-${backupFileStamp()}.xlsx`);
   showToast('فایل اکسل (سبد + تراکنش‌ها + قیمت‌ها) دانلود شد', 'success');
 }
 
@@ -1169,16 +1269,67 @@ function parseBrokerTurnover(rows) {
 
   const joinedHeader = header.join('|');
 
-  // Detect format: orders report vs account turnover
+  // Detect format
   const isOrdersFormat = joinedHeader.includes('تعداد معامله') ||
     joinedHeader.includes('وضعیت') ||
     joinedHeader.includes('ارزش خالص') ||
     joinedHeader.includes('قیمت میانگین');
 
+  const isCashOnlyFormat =
+    (joinedHeader.includes('بدهکار') || joinedHeader.includes('بدهكار') ||
+     joinedHeader.includes('بستانکار') || joinedHeader.includes('بستانكار')) &&
+    joinedHeader.includes('شرح') &&
+    !joinedHeader.includes('نماد') &&
+    !joinedHeader.includes('تعداد معامله');
+
   if (isOrdersFormat) {
     return parseOrdersReport(rows, headerIdx, header, norm, toNum);
   }
+  if (isCashOnlyFormat) {
+    return parseCashFlowReport(rows, headerIdx, header, norm, toNum);
+  }
   return parseAccountTurnover(rows, headerIdx, header, norm, toNum);
+}
+
+/** گزارش دریافت/پرداخت (تاریخ، شرح، بدهکار، بستانکار) */
+function parseCashFlowReport(rows, headerIdx, header, norm, toNum) {
+  const col = (...names) => {
+    for (const name of names) {
+      const idx = header.findIndex(h => h.includes(name));
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
+  const iDate = col('تاریخ') >= 0 ? col('تاریخ') : 0;
+  const iDesc = col('شرح') >= 0 ? col('شرح') : 1;
+  const iDebit = col('بدهکار', 'بدهكار');
+  const iCredit = col('بستانکار', 'بستانكار');
+  const result = [];
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length < 2) continue;
+    const date = norm(row[iDate]);
+    if (!date || date === '-' || date.includes('از تاریخ')) continue;
+    const desc = norm(row[iDesc >= 0 ? iDesc : 1]);
+    const debit = toNum(row[iDebit >= 0 ? iDebit : 3]);
+    const credit = toNum(row[iCredit >= 0 ? iCredit : 4]);
+    let type = null;
+    let amount = 0;
+    if (credit > 0 && debit <= 0) { type = 'deposit'; amount = credit; }
+    else if (debit > 0 && credit <= 0) { type = 'withdraw'; amount = debit; }
+    else if (desc.includes('دریافت') || desc.includes('دريافت') || desc.includes('واریز') || desc.includes('واريز')) {
+      type = 'deposit'; amount = credit > 0 ? credit : debit;
+    } else if (desc.includes('پرداخت') || desc.includes('برداشت') || desc.includes('چک') || desc.includes('چك')) {
+      type = 'withdraw'; amount = debit > 0 ? debit : credit;
+    }
+    if (!type || amount <= 0) continue;
+    result.push({
+      type, symbol: '-', quantity: 0, price: 0, commission: 0, amount, date,
+      note: desc || (type === 'deposit' ? 'دریافت' : 'پرداخت'),
+      createdAt: new Date().toISOString()
+    });
+  }
+  return result;
 }
 
 /** گزارش سفارشات اکسیر */
@@ -1719,7 +1870,7 @@ async function saveDataToDeviceFile() {
     data.savedFrom = location.origin + location.pathname;
     data.savedAt = new Date().toISOString();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const name = 'bourse-data.json';
+    const name = 'bourse-data-' + backupFileStamp() + '.json';
     // Prefer File System Access save picker when available (Chrome)
     if (window.showSaveFilePicker) {
       try {

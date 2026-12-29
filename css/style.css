@@ -709,3 +709,24 @@ input[data-jdp] {
 .position-detail-row td { background:var(--bg-secondary); }
 .position-details { display:flex; flex-wrap:wrap; gap:8px 22px; padding:7px 10px; font-size:.82rem; }
 .symbol-filter-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin:0 0 12px; padding:9px 12px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius); font-size:.85rem; }
+
+
+/* Datepicker readability (month/year names) */
+jdp-container select,
+jdp-container .jdp-year,
+jdp-container .jdp-month,
+jdp-container .jdp-years,
+jdp-container .jdp-months {
+  color: #f8fafc !important;
+  background-color: #0f172a !important;
+  border: 1px solid #475569 !important;
+}
+jdp-container option {
+  color: #f8fafc !important;
+  background-color: #0f172a !important;
+}
+jdp-container .jdp-header,
+jdp-container .jdp-month-name,
+jdp-container .jdp-year-name {
+  color: #f8fafc !important;
+}

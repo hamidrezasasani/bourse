@@ -114,20 +114,26 @@
               <select id="select-type" name="type" required>
                 <option value="buy">خرید</option>
                 <option value="sell">فروش</option>
+                <option value="deposit">دریافت (ورود پول)</option>
+                <option value="withdraw">پرداخت (خروج پول)</option>
               </select>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="grp-symbol">
               <label>نماد</label>
-              <input type="text" name="symbol" id="input-symbol" list="symbol-list" placeholder="مثال: فولاد یا پارند" required autocomplete="off">
+              <input type="text" name="symbol" id="input-symbol" list="symbol-list" placeholder="مثال: فولاد یا پارند" autocomplete="off">
               <datalist id="symbol-list"></datalist>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="grp-quantity">
               <label>تعداد</label>
-              <input type="number" id="input-quantity" name="quantity" min="1" step="1" required>
+              <input type="number" id="input-quantity" name="quantity" min="1" step="1">
             </div>
-            <div class="form-group">
+            <div class="form-group" id="grp-price">
               <label>قیمت (ریال)</label>
-              <input type="number" id="input-price" name="price" min="1" step="1" required>
+              <input type="number" id="input-price" name="price" min="1" step="1">
+            </div>
+            <div class="form-group" id="grp-amount" style="display:none">
+              <label>مبلغ (ریال)</label>
+              <input type="number" id="input-amount" name="amount" min="1" step="1" placeholder="مبلغ دریافت یا پرداخت">
             </div>
             <div class="form-group">
               <label>تاریخ</label>
@@ -135,7 +141,7 @@
             </div>
             <div class="form-group">
               <label>یادداشت (اختیاری)</label>
-              <input type="text" name="note" placeholder="توضیح کوتاه">
+              <input type="text" name="note" id="input-note" placeholder="توضیح کوتاه">
             </div>
           </div>
           <p id="commission-preview" class="text-sm text-muted mt-2"></p>
@@ -148,6 +154,7 @@
       <div class="card">
         <div class="card-title">تاریخچه تراکنش‌ها</div>
         <div id="transaction-symbol-filter" class="symbol-filter-bar" hidden>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="backToDashboardFromSymbol()">← بازگشت به داشبورد</button>
           <span id="transaction-symbol-filter-label"></span>
           <button type="button" class="btn btn-sm btn-secondary" onclick="clearTransactionSymbolFilter()">نمایش همه تراکنش‌ها</button>
         </div>
@@ -206,19 +213,26 @@
       </div>
 
       <div class="card">
-        <div class="card-title">خلاصه ماهانه تراکنش‌ها</div>
+        <div class="card-title">جریان نقدی و معاملات ماهانه</div>
+        <p class="text-sm text-muted mb-2">
+          ورود/خروج پول از «دریافت» و «پرداخت» (دستی یا فایل کارگزاری) است.
+          مبلغ خرید/فروش از معاملات سهام محاسبه می‌شود.
+        </p>
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
                 <th>ماه</th>
-                <th>خرید (تعداد / ارزش)</th>
-                <th>فروش (تعداد / ارزش)</th>
-                <th>کل تراکنش</th>
+                <th>ورود پول</th>
+                <th>مبلغ خرید</th>
+                <th>مبلغ فروش</th>
+                <th>خروج پول</th>
+                <th>خالص ورود</th>
+                <th>خالص معامله</th>
               </tr>
             </thead>
             <tbody id="report-monthly-body">
-              <tr><td colspan="4" class="empty-state">داده‌ای نیست</td></tr>
+              <tr><td colspan="7" class="empty-state">داده‌ای نیست</td></tr>
             </tbody>
           </table>
         </div>
@@ -394,7 +408,7 @@
         <p class="text-sm text-muted mb-2">
           دو نوع فایل پشتیبانی می‌شود:<br>
           ۱) <strong>گردش حساب</strong> (خرید/فروش/دریافت/پرداخت)<br>
-          ۲) <strong>گزارش سفارشات</strong> اکسیر (فقط سفارش‌های «انجام‌شده»)
+          ۲) <strong>گزارش سفارشات / دریافت‌پرداخت</strong> اکسیر (فقط سفارش‌های «انجام‌شده»)
         </p>
         <div class="btn-group">
           <label class="btn btn-primary" style="cursor:pointer">
