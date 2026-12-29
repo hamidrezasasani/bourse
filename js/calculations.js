@@ -136,8 +136,8 @@ function calculateSummary(transactions, prices = {}, buyRate = DEFAULT_COMMISSIO
         buyCount: h.buyCount,
         sellCount: h.sellCount
       });
-    } else if (h.realizedPnL !== 0) {
-      // Closed position with realized PnL
+    } else {
+      // Closed position retained in history, including zero realized PnL
       positions.push({
         symbol,
         quantity: 0,

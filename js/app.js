@@ -9,9 +9,6 @@ let summary = null;
 let currentPrices = {};
 let commissionBuy = 0.003712;
 let commissionSell = 0.0088;
-let expandedSymbols = new Set();
-let showZeroBalance = false;
-let txSymbolFilter = null;
 
 // ===================== Init =====================
 document.addEventListener('DOMContentLoaded', async () => {
@@ -207,8 +204,8 @@ function renderDashboard() {
 /** Dashboard column definitions */
 const DASH_COLS = [
   { id: 'symbol', label: 'نماد', always: true },
-  { id: 'qty', label: 'تعداد', defaultOn: true },
-  { id: 'avg', label: 'میانگین', defaultOn: true },
+  { id: 'qty', label: 'تعداد', defaultOn: false },
+  { id: 'avg', label: 'میانگین', defaultOn: false },
   { id: 'last', label: 'آخرین قیمت', defaultOn: true },
   { id: 'close', label: 'پایانی', defaultOn: true },
   { id: 'lastPct', label: '% آخرین', defaultOn: true },
@@ -218,7 +215,7 @@ const DASH_COLS = [
   { id: 'askPrice', label: 'قیمت عرضه', defaultOn: false },
   { id: 'askQty', label: 'حجم عرضه', defaultOn: false },
   { id: 'value', label: 'ارزش', defaultOn: true },
-  { id: 'upl', label: 'سود/زیان تحقق‌نیافته', defaultOn: true },
+  { id: 'upl', label: 'سود/زیان تحقق‌نیافته', defaultOn: false },
   { id: 'rpl', label: 'سود/زیان تحقق‌یافته', defaultOn: false }
 ];
 
@@ -238,36 +235,18 @@ async function saveDashColPrefs() {
   await setSetting('dashCols', dashColVisible);
 }
 
-function setupDashColToggles() {
-  const btn = document.getElementById('btn-toggle-col-panel');
+function toggleDashColumns() {
   const box = document.getElementById('dash-col-toggles');
-  const zeroChk = document.getElementById('chk-show-zero-balance');
+  const button = document.getElementById('btn-dash-cols');
+  if (!box || !button) return;
+  const opening = box.hidden;
+  box.hidden = !opening;
+  button.setAttribute('aria-expanded', String(opening));
+  button.textContent = opening ? '− بستن ستون‌ها' : '＋ نمایش ستون‌ها';
+}
 
-  if (btn && !btn.dataset.ready) {
-    btn.dataset.ready = '1';
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isHidden = box.classList.toggle('hidden');
-      btn.setAttribute('aria-expanded', String(!isHidden));
-    });
-    document.addEventListener('click', (e) => {
-      if (box && btn && !box.contains(e.target) && !btn.contains(e.target)) {
-        box.classList.add('hidden');
-        btn.setAttribute('aria-expanded', 'false');
-      }
-    });
-  }
-
-  if (zeroChk && !zeroChk.dataset.ready) {
-    zeroChk.dataset.ready = '1';
-    zeroChk.checked = showZeroBalance;
-    zeroChk.addEventListener('change', async () => {
-      showZeroBalance = zeroChk.checked;
-      await setSetting('dashShowZeroBalance', showZeroBalance);
-      renderPositionsTable();
-    });
-  }
-
+function setupDashColToggles() {
+  const box = document.getElementById('dash-col-toggles');
   if (!box || box.dataset.ready) return;
   box.dataset.ready = '1';
   box.innerHTML = '';
@@ -290,59 +269,6 @@ function setupDashColToggles() {
   }
 }
 
-function toggleSymbolRow(symbol) {
-  if (expandedSymbols.has(symbol)) expandedSymbols.delete(symbol);
-  else expandedSymbols.add(symbol);
-  renderPositionsTable();
-}
-
-function openSymbolTransactions(symbol) {
-  txSymbolFilter = (symbol || '').trim().toUpperCase();
-  showSection('transactions');
-}
-
-function clearSymbolTransactionFilter() {
-  txSymbolFilter = null;
-  renderTransactions();
-}
-
-function renderSymbolTransactionSummary() {
-  const box = document.getElementById('tx-symbol-summary');
-  if (!box) return;
-
-  if (!txSymbolFilter) {
-    box.classList.add('hidden');
-    box.innerHTML = '';
-    return;
-  }
-
-  const symTx = transactions.filter(t => (t.symbol || '').toUpperCase() === txSymbolFilter);
-  const buys = symTx.filter(t => t.type === 'buy');
-  const sells = symTx.filter(t => t.type === 'sell');
-  const buyQty = buys.reduce((s, t) => s + (t.quantity || 0), 0);
-  const sellQty = sells.reduce((s, t) => s + (t.quantity || 0), 0);
-  const buyVal = buys.reduce((s, t) => s + (t.quantity || 0) * (t.price || 0), 0);
-  const sellVal = sells.reduce((s, t) => s + (t.quantity || 0) * (t.price || 0), 0);
-
-  const pos = (summary && summary.positions || []).find(p => p.symbol.toUpperCase() === txSymbolFilter) || {};
-  const realized = pos.realizedPnL || 0;
-  const unrealized = pos.unrealizedPnL ?? 0;
-
-  box.classList.remove('hidden');
-  box.innerHTML = `
-    <div class="card-title">
-      <span>سوابق نماد: <strong>${txSymbolFilter}</strong></span>
-      <button type="button" class="btn btn-sm btn-secondary" onclick="clearSymbolTransactionFilter()">نمایش همه تراکنش‌ها</button>
-    </div>
-    <div class="symbol-summary-grid">
-      <div class="stat-card"><div class="stat-label">تعداد/ارزش خرید</div><div class="stat-value num">${formatNumber(buyQty)} / ${formatCurrency(buyVal)}</div></div>
-      <div class="stat-card"><div class="stat-label">تعداد/ارزش فروش</div><div class="stat-value num">${formatNumber(sellQty)} / ${formatCurrency(sellVal)}</div></div>
-      <div class="stat-card"><div class="stat-label">سود/زیان تحقق‌یافته</div><div class="stat-value num ${realized >= 0 ? 'positive' : 'negative'}">${formatCurrency(realized)}</div></div>
-      <div class="stat-card"><div class="stat-label">سود/زیان تحقق‌نیافته</div><div class="stat-value num ${unrealized >= 0 ? 'positive' : 'negative'}">${formatCurrency(unrealized)}</div></div>
-    </div>
-  `;
-}
-
 function fmtPct(v) {
   if (v == null || !isFinite(v)) return '—';
   const cls = v > 0 ? 'positive' : (v < 0 ? 'negative' : '');
@@ -350,14 +276,32 @@ function fmtPct(v) {
   return `<span class="${cls}">${sign}${Number(v).toFixed(2)}٪</span>`;
 }
 
+function togglePositionDetails(key) {
+  const row = document.getElementById('position-details-' + key);
+  const button = document.getElementById('position-expand-' + key);
+  if (!row || !button) return;
+  const opening = row.hidden;
+  row.hidden = !opening;
+  button.textContent = opening ? '−' : '+';
+  button.setAttribute('aria-expanded', String(opening));
+}
+
+function openSymbolTransactions(symbol) {
+  transactionSymbolFilter = String(symbol || '').trim().toUpperCase();
+  showSection('transactions');
+  renderTransactions();
+}
+
+function clearTransactionSymbolFilter() {
+  transactionSymbolFilter = '';
+  renderTransactions();
+}
+
+let transactionSymbolFilter = '';
+
 async function renderPositionsTable() {
   if (!dashColVisible) await loadDashColPrefs();
-  showZeroBalance = await getSetting('dashShowZeroBalance', false);
   setupDashColToggles();
-
-  const zeroChk = document.getElementById('chk-show-zero-balance');
-  if (zeroChk) zeroChk.checked = !!showZeroBalance;
-
   document.querySelectorAll('#dash-col-toggles input[data-col]').forEach(cb => {
     cb.checked = !!dashColVisible[cb.dataset.col];
   });
@@ -366,42 +310,28 @@ async function renderPositionsTable() {
   const head = document.getElementById('positions-head');
   const tbody = document.getElementById('positions-body');
   if (!head || !tbody) return;
-
   head.innerHTML = cols.map(c => `<th>${c.label}</th>`).join('');
 
-  const allPos = (summary && summary.positions) ? summary.positions : [];
-  const positions = showZeroBalance ? allPos : allPos.filter(p => p.quantity > 0);
-
+  const showClosed = !!document.getElementById('show-closed-positions')?.checked;
+  const positions = (summary?.positions || []).filter(p => showClosed || p.quantity > 0);
   if (!positions.length) {
-    tbody.innerHTML = `<tr><td colspan="${cols.length}" class="empty-state">موقعیتی برای نمایش نیست</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${cols.length}" class="empty-state">${showClosed ? 'هنوز نمادی ثبت نشده است' : 'موقعیت بازی وجود ندارد'}</td></tr>`;
     return;
   }
 
   const metas = {};
-  for (const p of positions) {
-    metas[p.symbol] = await getPriceMeta(p.symbol);
-  }
+  for (const p of positions) metas[p.symbol] = await getPriceMeta(p.symbol);
 
-  tbody.innerHTML = positions.map(p => {
+  tbody.innerHTML = positions.map((p, index) => {
     const meta = metas[p.symbol] || {};
     const last = p.currentPrice != null ? p.currentPrice : meta.price;
     const close = meta.close != null ? meta.close : null;
-    const isExpanded = expandedSymbols.has(p.symbol);
-    const isClosed = p.quantity <= 0;
-
+    const key = 'p' + index;
+    const encodedSymbol = encodeURIComponent(p.symbol);
     const cells = {
-      symbol: `<td>
-        <div class="sym-cell">
-          <button type="button" class="sym-expand-btn" onclick="event.stopPropagation(); toggleSymbolRow('${p.symbol}')" title="جزئیات بیشتر">${isExpanded ? '−' : '+'}</button>
-          <div>
-            <button type="button" class="sym-link" onclick="openSymbolTransactions('${p.symbol}')">${p.symbol}</button>
-            ${isClosed ? '<span class="badge-closed">بدون مانده</span>' : ''}
-            <span class="sym-sub">مانده: ${formatNumber(p.quantity)} | میانگین: ${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</span>
-          </div>
-        </div>
-      </td>`,
+      symbol: `<td class="symbol-cell"><button type="button" class="expand-symbol-btn" id="position-expand-${key}" aria-expanded="false" onclick="togglePositionDetails('${key}')">+</button><button type="button" class="symbol-link" onclick="openSymbolTransactions(decodeURIComponent('${encodedSymbol}'))">${p.symbol}</button>${p.quantity <= 0 ? '<small class="closed-tag">بدون مانده</small>' : ''}</td>`,
       qty: `<td class="num">${formatNumber(p.quantity)}</td>`,
-      avg: `<td class="num">${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</td>`,
+      avg: `<td class="num">${formatCurrency(p.avgPrice)}</td>`,
       last: `<td class="num">${last != null ? formatCurrency(last) : '—'}</td>`,
       close: `<td class="num">${close != null ? formatCurrency(close) : '—'}</td>`,
       lastPct: `<td class="num">${fmtPct(meta.lastPct)}</td>`,
@@ -411,29 +341,14 @@ async function renderPositionsTable() {
       askPrice: `<td class="num">${meta.askPrice != null ? formatCurrency(meta.askPrice) : '—'}</td>`,
       askQty: `<td class="num">${meta.askQty != null ? formatNumber(meta.askQty) : '—'}</td>`,
       value: `<td class="num">${p.marketValue != null ? formatCurrency(p.marketValue) : '—'}</td>`,
-      upl: `<td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">${
-        p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'
-      }${p.unrealizedPercent != null ? `<br><small>${formatPercent(p.unrealizedPercent)}</small>` : ''}</td>`,
+      upl: `<td class="num ${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">${p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'}${p.unrealizedPercent != null ? `<br><small>${formatPercent(p.unrealizedPercent)}</small>` : ''}</td>`,
       rpl: `<td class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</td>`
     };
-
-    const mainRow = '<tr>' + cols.map(c => cells[c.id]).join('') + '</tr>';
-    const detailRow = isExpanded ? `
-      <tr class="sym-details-row">
-        <td colspan="${cols.length}">
-          <div class="sym-details-grid">
-            <span><strong>تعداد:</strong> <span class="num">${formatNumber(p.quantity)}</span></span>
-            <span><strong>قیمت میانگین:</strong> <span class="num">${p.quantity > 0 ? formatCurrency(p.avgPrice) : '—'}</span></span>
-            <span><strong>سود/زیان تحقق‌یافته:</strong> <span class="num ${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</span></span>
-            <span><strong>سود/زیان تحقق‌نیافته:</strong> <span class="num ${(p.unrealizedPnL || 0) >= 0 ? 'positive' : 'negative'}">${p.unrealizedPnL != null ? formatCurrency(p.unrealizedPnL) : '—'}</span></span>
-          </div>
-        </td>
-      </tr>` : '';
-
-    return mainRow + detailRow;
+    const main = '<tr>' + cols.map(c => cells[c.id]).join('') + '</tr>';
+    const details = `<tr class="position-detail-row" id="position-details-${key}" hidden><td colspan="${cols.length}"><div class="position-details"><span>تعداد: <b>${formatNumber(p.quantity)}</b></span><span>قیمت میانگین: <b>${formatCurrency(p.avgPrice)}</b></span><span>سود تحقق‌یافته: <b class="${p.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(p.realizedPnL)}</b></span><span>سود تحقق‌نیافته: <b class="${(p.unrealizedPnL || 0) >= 0 ? 'positive' : 'negative'}">${p.unrealizedPnL == null ? '—' : formatCurrency(p.unrealizedPnL)}</b></span></div></td></tr>`;
+    return main + details;
   }).join('');
 }
-
 
 // ===================== Transactions =====================
 function setupForms() {
@@ -501,13 +416,14 @@ function updateCommissionPreview() {
 }
 
 function renderTransactions() {
-  renderSymbolTransactionSummary();
   const tbody = document.getElementById('transactions-body');
   const bulkBar = document.getElementById('bulk-bar');
-  const baseList = txSymbolFilter
-    ? transactions.filter(t => (t.symbol || '').toUpperCase() === txSymbolFilter)
-    : transactions;
-  const sorted = [...baseList].sort((a, b) => b.date.localeCompare(a.date) || (b.id || 0) - (a.id || 0));
+  const filtered = transactionSymbolFilter ? transactions.filter(t => t.symbol && String(t.symbol).trim().toUpperCase() === transactionSymbolFilter) : transactions;
+  const sorted = [...filtered].sort((a, b) => b.date.localeCompare(a.date) || (b.id || 0) - (a.id || 0));
+  const filterBar = document.getElementById('transaction-symbol-filter');
+  const filterLabel = document.getElementById('transaction-symbol-filter-label');
+  if (filterBar) filterBar.hidden = !transactionSymbolFilter;
+  if (filterLabel && transactionSymbolFilter) filterLabel.textContent = `تراکنش‌های نماد ${transactionSymbolFilter}`;
 
   if (bulkBar) {
     if (sorted.length > 0) bulkBar.classList.add('show');
@@ -515,7 +431,7 @@ function renderTransactions() {
   }
 
   if (sorted.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">تراکنشی ثبت نشده</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${transactionSymbolFilter ? 'برای این نماد تراکنشی ثبت نشده است' : 'تراکنشی ثبت نشده'}</td></tr>`;
     return;
   }
 
@@ -1982,6 +1898,3 @@ window.saveApiKey = saveApiKey;
 window.saveBackupUrl = saveBackupUrl;
 window.restoreFromDriveLink = restoreFromDriveLink;
 window.showSection = showSection;
-window.toggleSymbolRow = toggleSymbolRow;
-window.openSymbolTransactions = openSymbolTransactions;
-window.clearSymbolTransactionFilter = clearSymbolTransactionFilter;
