@@ -689,7 +689,7 @@ function renderReports() {
         <td class="num">${formatCurrency(r.buyValue)}</td>
         <td class="num">${formatCurrency(r.sellValue)}</td>
         <td class="num negative">${formatCurrency(r.moneyOut)}</td>
-        <td class="num">${formatCurrency(r.startBook)}</td>
+        <td class="num">${formatCurrency(r.endBook)}</td>
         <td class="num">${formatCurrency(r.endMV)}</td>
         <td class="num ${(r.unrealizedPnL || 0) >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.unrealizedPnL)}</td>
         <td class="num ${r.monthPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.monthPnL)}</td>
