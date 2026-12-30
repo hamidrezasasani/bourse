@@ -672,38 +672,33 @@ function renderReports() {
     }).join('');
   }
 
-  // Monthly cash + trade summary
-  const monthly = groupByMonth(transactions);
-  const months = Object.keys(monthly).sort().reverse();
+  // Monthly cash + valuation + P&L
   const monthBody = document.getElementById('report-monthly-body');
+  const perf = typeof buildMonthlyPerformance === 'function'
+    ? buildMonthlyPerformance(transactions, currentPrices, commissionBuy, commissionSell)
+    : [];
+  const rows = [...perf].reverse(); // newest first
 
-  if (months.length === 0) {
-    monthBody.innerHTML = `<tr><td colspan="7" class="empty-state">داده‌ای وجود ندارد</td></tr>`;
+  if (!rows.length) {
+    monthBody.innerHTML = `<tr><td colspan="13" class="empty-state">داده‌ای وجود ندارد</td></tr>`;
   } else {
-    monthBody.innerHTML = months.map(m => {
-      const list = monthly[m];
-      const buys = list.filter(t => t.type === 'buy');
-      const sells = list.filter(t => t.type === 'sell');
-      const deposits = list.filter(t => t.type === 'deposit');
-      const withdraws = list.filter(t => t.type === 'withdraw');
-      const buyValue = buys.reduce((s, t) => s + (t.quantity * t.price) + (t.commission || 0), 0);
-      const sellValue = sells.reduce((s, t) => s + (t.quantity * t.price) - (t.commission || 0), 0);
-      const moneyIn = deposits.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const moneyOut = withdraws.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const netCash = moneyIn - moneyOut;
-      const netTrade = sellValue - buyValue;
-      return `
-        <tr>
-          <td>${m}</td>
-          <td class="num positive">${formatCurrency(moneyIn)}</td>
-          <td class="num">${formatCurrency(buyValue)}</td>
-          <td class="num">${formatCurrency(sellValue)}</td>
-          <td class="num negative">${formatCurrency(moneyOut)}</td>
-          <td class="num ${netCash >= 0 ? 'positive' : 'negative'}">${formatCurrency(netCash)}</td>
-          <td class="num ${netTrade >= 0 ? 'positive' : 'negative'}">${formatCurrency(netTrade)}</td>
-        </tr>
-      `;
-    }).join('');
+    monthBody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.month}${r.isLatest ? ' <small class="text-muted">(جاری)</small>' : ''}</td>
+        <td class="num positive">${formatCurrency(r.moneyIn)}</td>
+        <td class="num">${formatCurrency(r.buyValue)}</td>
+        <td class="num">${formatCurrency(r.sellValue)}</td>
+        <td class="num negative">${formatCurrency(r.moneyOut)}</td>
+        <td class="num ${r.netCash >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.netCash)}</td>
+        <td class="num ${r.netTrade >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.netTrade)}</td>
+        <td class="num">${formatCurrency(r.startBook)}</td>
+        <td class="num">${formatCurrency(r.endBook)}</td>
+        <td class="num">${formatCurrency(r.endMV)}</td>
+        <td class="num ${r.realizedPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.realizedPnL)}</td>
+        <td class="num ${r.monthPnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.monthPnL)}</td>
+        <td class="num ${r.cumulativePnL >= 0 ? 'positive' : 'negative'}">${formatCurrency(r.cumulativePnL)}</td>
+      </tr>
+    `).join('');
   }
 }
 

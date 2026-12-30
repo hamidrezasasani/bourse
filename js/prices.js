@@ -221,10 +221,53 @@ async function fetchTextViaProxies(targetUrl) {
   throw lastErr || new Error('all proxies failed');
 }
 
+let allSymbolsCache = { at: 0, data: null };
+const ALL_SYMBOLS_TTL_MS = 3 * 60 * 1000; // 3 minutes
+
 async function fetchBrsApiJson(apiKey) {
+  const now = Date.now();
+  if (allSymbolsCache.data && (now - allSymbolsCache.at) < ALL_SYMBOLS_TTL_MS) {
+    return allSymbolsCache.data;
+  }
   const target = 'https://Api.BrsApi.ir/Tsetmc/AllSymbols.php?key=' + encodeURIComponent(apiKey) + '&type=1';
   const text = await fetchTextViaProxies(target);
-  return JSON.parse(text);
+  const json = JSON.parse(text);
+  allSymbolsCache = { at: now, data: json };
+  return json;
+}
+
+/** Faster for small portfolios: one Symbol.php per symbol (parallel batches) */
+async function fetchBrsApiBySymbols(apiKey, symbols) {
+  const results = [];
+  const batchSize = 6;
+  for (let i = 0; i < symbols.length; i += batchSize) {
+    const batch = symbols.slice(i, i + batchSize);
+    const parts = await Promise.all(batch.map(async (sym) => {
+      const names = [...new Set([sym, baseSym(sym), baseSym(sym) + '1'])];
+      for (const name of names) {
+        try {
+          const target = 'https://Api.BrsApi.ir/Tsetmc/Symbol.php?key=' + encodeURIComponent(apiKey)
+            + '&l18=' + encodeURIComponent(name);
+          const text = await fetchTextViaProxies(target);
+          const json = JSON.parse(text);
+          let item = null;
+          if (Array.isArray(json)) item = json[0] || null;
+          else if (json && (json.l18 || json.pl != null || json.pc != null)) item = json;
+          else if (json && json.data) item = Array.isArray(json.data) ? json.data[0] : json.data;
+          if (item) {
+            // keep portfolio symbol for matching
+            if (!item.l18) item.l18 = sym;
+            return item;
+          }
+        } catch (e) {
+          console.warn('symbol fetch', name, e);
+        }
+      }
+      return null;
+    }));
+    for (const p of parts) if (p) results.push(p);
+  }
+  return results;
 }
 
 async function fetchLivePrices(symbols = []) {
@@ -249,8 +292,26 @@ async function fetchLivePrices(symbols = []) {
 
   if (brsKey) {
     try {
-      const json = await fetchBrsApiJson(brsKey);
-      const result = await applyBrsApiPayload(json, symbols);
+      let result;
+      // Small portfolios: per-symbol is much faster than full AllSymbols (~1MB)
+      const uniq = [...new Set(symbols.filter(s => s && s !== '-'))];
+      if (uniq.length > 0 && uniq.length <= 40) {
+        const items = await fetchBrsApiBySymbols(brsKey, uniq);
+        result = await applyBrsApiPayload(items, uniq);
+        // fill misses via AllSymbols once
+        if (result.missed && result.missed.length) {
+          try {
+            const all = await fetchBrsApiJson(brsKey);
+            const extra = await applyBrsApiPayload(all, result.missed);
+            Object.assign(result.prices, extra.prices);
+            result.updated += extra.updated;
+            result.missed = extra.missed;
+          } catch (_) {}
+        }
+      } else {
+        const json = await fetchBrsApiJson(brsKey);
+        result = await applyBrsApiPayload(json, symbols);
+      }
       Object.assign(prices, result.prices);
       if (result.updated) message += 'آنلاین: ' + result.updated + ' نماد از BrsApi. ';
       else message += 'BrsApi وصل شد ولی نماد سبد پیدا نشد. ';

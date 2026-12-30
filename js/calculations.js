@@ -207,3 +207,130 @@ function groupByMonth(transactions) {
   }
   return groups;
 }
+
+
+/**
+ * Monthly cashflow + book/market value + P&L series
+ * months sorted ascending for cumulative; caller may reverse for display
+ */
+function buildMonthlyPerformance(transactions, currentPrices = {}, buyRate = DEFAULT_COMMISSION_BUY, sellRate = DEFAULT_COMMISSION_SELL) {
+  const sorted = [...transactions].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.id || 0) - (b.id || 0);
+  });
+
+  const byMonth = {};
+  for (const t of sorted) {
+    if (!t.date || t.date.length < 7) continue;
+    const m = t.date.slice(0, 7); // 1405/10
+    if (!byMonth[m]) byMonth[m] = [];
+    byMonth[m].push(t);
+  }
+  const months = Object.keys(byMonth).sort(); // ascending
+  if (!months.length) return [];
+
+  // holdings: symbol -> { qty, cost }
+  const holdings = new Map();
+  // last trade price seen per symbol (for approximate past MV)
+  const lastPx = new Map();
+
+  const bookValue = () => {
+    let s = 0;
+    for (const h of holdings.values()) {
+      if (h.qty > 0) s += h.cost;
+    }
+    return s;
+  };
+
+  const marketValue = (preferCurrent) => {
+    let s = 0;
+    for (const [sym, h] of holdings.entries()) {
+      if (h.qty <= 0) continue;
+      let px = null;
+      if (preferCurrent && currentPrices && currentPrices[sym] != null) px = currentPrices[sym];
+      if (px == null && lastPx.has(sym)) px = lastPx.get(sym);
+      if (px == null && h.qty > 0) px = h.cost / h.qty; // fallback avg
+      s += h.qty * (px || 0);
+    }
+    return s;
+  };
+
+  const applyTx = (t) => {
+    if (t.type === 'deposit' || t.type === 'withdraw') return 0;
+    if (!t.symbol || t.symbol === '-') return 0;
+    const sym = String(t.symbol).trim();
+    if (!holdings.has(sym)) holdings.set(sym, { qty: 0, cost: 0 });
+    const h = holdings.get(sym);
+    const value = (t.quantity || 0) * (t.price || 0);
+    const commission = t.commission != null ? t.commission : calcCommission(value, t.type, buyRate, sellRate);
+    let realized = 0;
+
+    if (t.type === 'buy') {
+      h.cost += value + commission;
+      h.qty += t.quantity;
+      if (t.price > 0) lastPx.set(sym, t.price);
+    } else if (t.type === 'sell') {
+      if (h.qty <= 0) return 0;
+      const sellQty = Math.min(t.quantity, h.qty);
+      const avg = h.qty > 0 ? h.cost / h.qty : 0;
+      const costSold = avg * sellQty;
+      const proceeds = sellQty * t.price - (commission * (sellQty / (t.quantity || sellQty)));
+      realized = proceeds - costSold;
+      h.cost -= costSold;
+      h.qty -= sellQty;
+      if (h.qty <= 1e-9) { h.qty = 0; h.cost = 0; }
+      if (t.price > 0) lastPx.set(sym, t.price);
+    }
+    return realized;
+  };
+
+  const rows = [];
+  let cumulativePnL = 0;
+  const latestMonth = months[months.length - 1];
+
+  for (const m of months) {
+    const startBook = bookValue();
+    const startMV = marketValue(false);
+
+    let moneyIn = 0, moneyOut = 0, buyValue = 0, sellValue = 0, realized = 0;
+    for (const t of byMonth[m]) {
+      if (t.type === 'deposit') moneyIn += Number(t.amount) || 0;
+      else if (t.type === 'withdraw') moneyOut += Number(t.amount) || 0;
+      else if (t.type === 'buy') {
+        buyValue += (t.quantity * t.price) + (t.commission || 0);
+        realized += applyTx(t);
+      } else if (t.type === 'sell') {
+        sellValue += (t.quantity * t.price) - (t.commission || 0);
+        realized += applyTx(t);
+      }
+    }
+
+    const endBook = bookValue();
+    const isLatest = m === latestMonth;
+    const endMV = marketValue(isLatest);
+    const netCash = moneyIn - moneyOut;
+    const netTrade = sellValue - buyValue;
+    // Economic P&L: change in MV minus net external cash
+    const monthPnL = (endMV - startMV) - netCash;
+    cumulativePnL += monthPnL;
+
+    rows.push({
+      month: m,
+      moneyIn,
+      moneyOut,
+      buyValue,
+      sellValue,
+      netCash,
+      netTrade,
+      startBook,
+      endBook,
+      startMV,
+      endMV,
+      realizedPnL: realized,
+      monthPnL,
+      cumulativePnL,
+      isLatest
+    });
+  }
+  return rows;
+}
