@@ -310,8 +310,10 @@ function buildMonthlyPerformance(transactions, currentPrices = {}, buyRate = DEF
     const endMV = marketValue(isLatest);
     const netCash = moneyIn - moneyOut;
     const netTrade = sellValue - buyValue;
-    // Economic P&L: change in MV minus net external cash
-    const monthPnL = (endMV - startMV) - netCash;
+    // Unrealized (month) = end market - start book (as user defined)
+    const unrealizedPnL = endMV - startBook;
+    // Month P&L = realized only (from sells this month)
+    const monthPnL = realized;
     cumulativePnL += monthPnL;
 
     rows.push({
@@ -326,6 +328,7 @@ function buildMonthlyPerformance(transactions, currentPrices = {}, buyRate = DEF
       endBook,
       startMV,
       endMV,
+      unrealizedPnL,
       realizedPnL: realized,
       monthPnL,
       cumulativePnL,

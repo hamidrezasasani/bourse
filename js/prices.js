@@ -169,6 +169,9 @@ async function applyBrsApiPayload(json, symbols = []) {
   return { updated, prices: pricesOut, totalInFeed: index.size, missed, details };
 }
 
+// Remember which proxy worked (session)
+let workingProxyTemplate = null; // function(targetUrl) => full url
+
 async function buildProxyUrlList(targetUrl) {
   const list = [];
   const custom = (await getSetting('priceProxyUrl', '')) || '';
@@ -177,42 +180,75 @@ async function buildProxyUrlList(targetUrl) {
     if (base.includes('{url}')) {
       list.push(base.replace('{url}', encodeURIComponent(targetUrl)));
     } else {
+      // Cloudflare Worker style
       list.push(base + '/?url=' + encodeURIComponent(targetUrl));
       list.push(base + '?url=' + encodeURIComponent(targetUrl));
     }
   }
+  // public fallbacks last (slow)
   list.push('https://corsproxy.io/?' + encodeURIComponent(targetUrl));
   list.push('https://api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl));
-  list.push('https://cors.eu.org/' + targetUrl);
-  list.push(targetUrl);
   return list;
 }
 
+async function fetchOnce(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'Accept': 'application/json,text/plain,*/*' }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    if (!text || text.trim().startsWith('<!')) throw new Error('HTML instead of JSON');
+    try {
+      const j = JSON.parse(text);
+      if (j && typeof j.contents === 'string') return j.contents;
+    } catch (_) {}
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchTextViaProxies(targetUrl) {
+  // Prefer last working proxy (fast path)
+  if (workingProxyTemplate) {
+    try {
+      return await fetchOnce(workingProxyTemplate(targetUrl), 12000);
+    } catch (e) {
+      workingProxyTemplate = null;
+    }
+  }
+
+  const custom = ((await getSetting('priceProxyUrl', '')) || '').trim().replace(/\/$/, '');
+  // If custom proxy is set, try ONLY custom forms first (no slow public proxies yet)
+  if (custom) {
+    const candidates = custom.includes('{url}')
+      ? [custom.replace('{url}', encodeURIComponent(targetUrl))]
+      : [custom + '/?url=' + encodeURIComponent(targetUrl), custom + '?url=' + encodeURIComponent(targetUrl)];
+    for (const u of candidates) {
+      try {
+        const text = await fetchOnce(u, 15000);
+        // lock this template
+        if (u.includes('/?url=')) {
+          workingProxyTemplate = (t) => custom + '/?url=' + encodeURIComponent(t);
+        } else if (u.includes('?url=')) {
+          workingProxyTemplate = (t) => custom + '?url=' + encodeURIComponent(t);
+        } else {
+          workingProxyTemplate = (t) => custom.replace('{url}', encodeURIComponent(t));
+        }
+        return text;
+      } catch (_) {}
+    }
+  }
+
   const urls = await buildProxyUrlList(targetUrl);
   let lastErr = null;
   for (const u of urls) {
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20000);
-      const res = await fetch(u, {
-        signal: controller.signal,
-        headers: { 'Accept': 'application/json,text/plain,*/*' }
-      });
-      clearTimeout(timer);
-      if (!res.ok) {
-        lastErr = new Error('HTTP ' + res.status);
-        continue;
-      }
-      const text = await res.text();
-      if (!text || text.trim().startsWith('<!')) {
-        lastErr = new Error('HTML instead of JSON');
-        continue;
-      }
-      try {
-        const j = JSON.parse(text);
-        if (j && typeof j.contents === 'string') return j.contents;
-      } catch (_) {}
+      const text = await fetchOnce(u, 10000);
       return text;
     } catch (e) {
       lastErr = e;
@@ -222,7 +258,7 @@ async function fetchTextViaProxies(targetUrl) {
 }
 
 let allSymbolsCache = { at: 0, data: null };
-const ALL_SYMBOLS_TTL_MS = 3 * 60 * 1000; // 3 minutes
+const ALL_SYMBOLS_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 async function fetchBrsApiJson(apiKey) {
   const now = Date.now();
@@ -292,26 +328,9 @@ async function fetchLivePrices(symbols = []) {
 
   if (brsKey) {
     try {
-      let result;
-      // Small portfolios: per-symbol is much faster than full AllSymbols (~1MB)
-      const uniq = [...new Set(symbols.filter(s => s && s !== '-'))];
-      if (uniq.length > 0 && uniq.length <= 40) {
-        const items = await fetchBrsApiBySymbols(brsKey, uniq);
-        result = await applyBrsApiPayload(items, uniq);
-        // fill misses via AllSymbols once
-        if (result.missed && result.missed.length) {
-          try {
-            const all = await fetchBrsApiJson(brsKey);
-            const extra = await applyBrsApiPayload(all, result.missed);
-            Object.assign(result.prices, extra.prices);
-            result.updated += extra.updated;
-            result.missed = extra.missed;
-          } catch (_) {}
-        }
-      } else {
-        const json = await fetchBrsApiJson(brsKey);
-        result = await applyBrsApiPayload(json, symbols);
-      }
+      // One bulk request (cached 5 min) is faster than N sequential proxy hops
+      const json = await fetchBrsApiJson(brsKey);
+      const result = await applyBrsApiPayload(json, symbols);
       Object.assign(prices, result.prices);
       if (result.updated) message += 'آنلاین: ' + result.updated + ' نماد از BrsApi. ';
       else message += 'BrsApi وصل شد ولی نماد سبد پیدا نشد. ';
@@ -320,10 +339,19 @@ async function fetchLivePrices(symbols = []) {
       }
     } catch (err) {
       console.warn('live BrsApi failed', err);
-      message += 'دریافت آنلاین ناموفق بود. ';
-      const custom = await getSetting('priceProxyUrl', '');
-      if (!custom) {
-        message += 'در تنظیمات پروکسی بگذارید یا JSON بچسبانید. ';
+      // Fallback: try per-symbol only through working/custom proxy
+      try {
+        const uniq = [...new Set(symbols.filter(s => s && s !== '-'))];
+        const items = await fetchBrsApiBySymbols(brsKey, uniq.slice(0, 30));
+        const result = await applyBrsApiPayload(items, uniq);
+        Object.assign(prices, result.prices);
+        if (result.updated) message += 'آنلاین (تکی): ' + result.updated + ' نماد. ';
+        else message += 'دریافت آنلاین ناموفق بود. ';
+      } catch (err2) {
+        console.warn('per-symbol failed', err2);
+        message += 'دریافت آنلاین ناموفق بود. ';
+        const custom = await getSetting('priceProxyUrl', '');
+        if (!custom) message += 'در تنظیمات پروکسی بگذارید یا JSON بچسبانید. ';
       }
     }
   } else {
